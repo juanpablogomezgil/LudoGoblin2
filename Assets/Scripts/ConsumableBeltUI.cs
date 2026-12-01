@@ -34,7 +34,7 @@ public class ConsumableBeltUI : MonoBehaviour
         beltContainer.anchorMin = new Vector2(0.5f, 0.5f);
         beltContainer.anchorMax = new Vector2(0.5f, 0.5f);
         beltContainer.pivot = new Vector2(0.5f, 0.5f);
-        beltContainer.anchoredPosition = new Vector2(-150f, -350f);
+        beltContainer.anchoredPosition = new Vector2(-575f, -460f);
         beltContainer.sizeDelta = new Vector2(740f, 70f);
 
         Image panelBg = panelObj.GetComponent<Image>();

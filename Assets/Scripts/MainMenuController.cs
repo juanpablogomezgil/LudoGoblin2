@@ -154,6 +154,7 @@ public class MainMenuController : MonoBehaviour
         {
             if (GameManager.Instance != null)
             {
+                GameManager.Instance.PrepareQuickCombat();
                 GameManager.Instance.LoadSceneSafe(GameManager.CombatSceneName, GameManager.CombatSceneName);
             }
         });

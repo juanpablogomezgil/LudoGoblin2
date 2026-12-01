@@ -21,7 +21,9 @@ public class ConsumableDiceEntry
 public class LudoGoblinSaveData
 {
     public int currentRoom = 1;
-    public int maxRooms = 4; // Salas 1-3 esbirros/chamán, Sala 4 Rey Goblin Brujo
+    public int maxRooms = 6; // Salas 1-5 esbirros normales, Sala 6 Jefe (Tras 5 combates)
+    public int combatsCompleted = 0;
+    public string currentEnemyName = "";
     public int playerCurrentHealth = 100;
     public int playerMaxHealth = 100;
     public int gold = 30;
@@ -40,7 +42,9 @@ public class GameManager : MonoBehaviour
 
     [Header("Estado de la Run (Roguelike)")]
     public int currentRoom = 1;
-    public int maxRooms = 4;
+    public int maxRooms = 6;
+    public int combatsCompleted = 0;
+    public int normalCombatsBeforeBoss = 5;
     public int playerCurrentHealth = 100;
     public int playerMaxHealth = 100;
     public int gold = 30;
@@ -49,6 +53,10 @@ public class GameManager : MonoBehaviour
     [Header("Catálogo y Build de Habilidades")]
     public List<AbilitySO> allAbilitiesCatalog = new List<AbilitySO>();
     public List<AbilitySO> equippedRouletteAbilities = new List<AbilitySO>();
+
+    [Header("Pool de Enemigos (ScriptableObjects)")]
+    public List<EnemySO> allEnemiesCatalog = new List<EnemySO>();
+    public EnemySO currentEncounterEnemy;
 
     [Header("Inventario de Dados Consumibles (GDD)")]
     public List<ConsumableDiceEntry> consumableDiceCatalog = new List<ConsumableDiceEntry>();
@@ -163,7 +171,125 @@ public class GameManager : MonoBehaviour
             BuildDefaultAbilityCatalog();
         }
 
+        if (allEnemiesCatalog.Count == 0)
+        {
+            BuildDefaultEnemyCatalog();
+        }
+
         SyncEquippedRouletteSize();
+    }
+
+    private void BuildDefaultEnemyCatalog()
+    {
+        allEnemiesCatalog.Clear();
+
+#if UNITY_EDITOR
+        string[] editorGuids = UnityEditor.AssetDatabase.FindAssets("t:EnemySO", new[] { "Assets/Scripts/Enemies" });
+        foreach (string guid in editorGuids)
+        {
+            string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+            EnemySO editorEnemy = UnityEditor.AssetDatabase.LoadAssetAtPath<EnemySO>(path);
+            if (editorEnemy != null && !allEnemiesCatalog.Contains(editorEnemy))
+            {
+                allEnemiesCatalog.Add(editorEnemy);
+            }
+        }
+#endif
+
+        EnemySO[] resourceEnemies = Resources.LoadAll<EnemySO>("Enemies");
+        if (resourceEnemies != null && resourceEnemies.Length > 0)
+        {
+            foreach (EnemySO enemy in resourceEnemies)
+            {
+                if (enemy != null && !allEnemiesCatalog.Exists(e => e.enemyName == enemy.enemyName || e.name == enemy.name))
+                {
+                    allEnemiesCatalog.Add(enemy);
+                }
+            }
+        }
+
+        // Respaldo en runtime si todavía no existen assets en la carpeta
+        if (!allEnemiesCatalog.Exists(e => e != null && e.enemyType == EnemyType.Normal))
+        {
+            allEnemiesCatalog.Add(CreateRuntimeEnemy("Esbirro Goblin", EnemyType.Normal, 24, 0, new List<EnemyAction>
+            {
+                new EnemyAction { actionName = "Tajada de Daga", actionType = EnemyActionType.Attack, value = 6, weight = 65 },
+                new EnemyAction { actionName = "Guardia Cobarde", actionType = EnemyActionType.Defend, value = 5, weight = 25 },
+                new EnemyAction { actionName = "Dardo Sucio", actionType = EnemyActionType.Poison, value = 2, poisonStacks = 2, weight = 10 }
+            }));
+
+            allEnemiesCatalog.Add(CreateRuntimeEnemy("Guardia del Casino", EnemyType.Normal, 32, 4, new List<EnemyAction>
+            {
+                new EnemyAction { actionName = "Porrazo de Ficha", actionType = EnemyActionType.Attack, value = 8, weight = 55 },
+                new EnemyAction { actionName = "Escudo de Latón", actionType = EnemyActionType.Defend, value = 7, weight = 35 },
+                new EnemyAction { actionName = "Golpe Aturdidor", actionType = EnemyActionType.Attack, value = 5, weight = 10 }
+            }));
+
+            allEnemiesCatalog.Add(CreateRuntimeEnemy("Chamán Goblin", EnemyType.Normal, 28, 0, new List<EnemyAction>
+            {
+                new EnemyAction { actionName = "Maldición Tóxica", actionType = EnemyActionType.Poison, value = 4, poisonStacks = 4, weight = 45 },
+                new EnemyAction { actionName = "Rayo de Azar", actionType = EnemyActionType.Attack, value = 7, weight = 35 },
+                new EnemyAction { actionName = "Velo Arcano", actionType = EnemyActionType.Defend, value = 6, weight = 20 }
+            }));
+        }
+
+        if (!allEnemiesCatalog.Exists(e => e != null && e.enemyType == EnemyType.Boss))
+        {
+            allEnemiesCatalog.Add(CreateRuntimeEnemy("Rey Goblin Brujo", EnemyType.Boss, 70, 6, new List<EnemyAction>
+            {
+                new EnemyAction { actionName = "Cetro del Destino", actionType = EnemyActionType.Attack, value = 12, weight = 45 },
+                new EnemyAction { actionName = "Poción de Bancarrota", actionType = EnemyActionType.AttackAndPoison, value = 8, poisonStacks = 4, weight = 30 },
+                new EnemyAction { actionName = "Bóveda Blindada", actionType = EnemyActionType.Defend, value = 10, weight = 25 }
+            }));
+        }
+    }
+
+    private EnemySO CreateRuntimeEnemy(string name, EnemyType type, int hp, int shield, List<EnemyAction> actions)
+    {
+        EnemySO enemy = ScriptableObject.CreateInstance<EnemySO>();
+        enemy.name = name;
+        enemy.enemyName = name;
+        enemy.enemyType = type;
+        enemy.maxHealth = hp;
+        enemy.baseShield = shield;
+        enemy.moves = actions;
+        return enemy;
+    }
+
+    public bool IsBossCombat()
+    {
+        return combatsCompleted >= normalCombatsBeforeBoss;
+    }
+
+    public EnemySO SelectEncounterEnemy(bool forceReselect = false)
+    {
+        InitializeCatalogsIfNeeded();
+
+        if (!forceReselect && currentEncounterEnemy != null)
+        {
+            return currentEncounterEnemy;
+        }
+
+        bool bossEncounter = IsBossCombat();
+        EnemyType targetType = bossEncounter ? EnemyType.Boss : EnemyType.Normal;
+
+        List<EnemySO> pool = allEnemiesCatalog.FindAll(e => e != null && e.enemyType == targetType);
+        if (pool.Count == 0)
+        {
+            pool = allEnemiesCatalog.FindAll(e => e != null);
+        }
+
+        if (pool.Count == 0) return null;
+
+        if (pool.Count > 1 && currentEncounterEnemy != null)
+        {
+            List<EnemySO> filtered = pool.FindAll(e => e != currentEncounterEnemy);
+            if (filtered.Count > 0) pool = filtered;
+        }
+
+        currentEncounterEnemy = pool[UnityEngine.Random.Range(0, pool.Count)];
+        Debug.Log($"[GameManager] Enemigo seleccionado ({(bossEncounter ? "BOSS" : "Normal")} - Combates completados: {combatsCompleted}): {currentEncounterEnemy.enemyName}");
+        return currentEncounterEnemy;
     }
 
     private void BuildDefaultAbilityCatalog()
@@ -313,11 +439,14 @@ public class GameManager : MonoBehaviour
     {
         InitializeCatalogsIfNeeded();
         currentRoom = 1;
+        combatsCompleted = 0;
+        maxRooms = normalCombatsBeforeBoss + 1; // 5 combates normales + 1 Jefe
         playerMaxHealth = 100;
         playerCurrentHealth = 100;
         gold = 30;
         rouletteSegmentCount = 8;
         ShowEpilogueOnMenu = false;
+        currentEncounterEnemy = null;
 
         equippedRouletteAbilities.Clear();
         SyncEquippedRouletteSize();
@@ -328,7 +457,15 @@ public class GameManager : MonoBehaviour
             consumableDiceCatalog[i].count = (i == 0 || i == 2 || i == 4) ? 1 : 0;
         }
 
+        SelectEncounterEnemy(forceReselect: true);
         SaveRun();
+    }
+
+    public void PrepareQuickCombat()
+    {
+        InitializeCatalogsIfNeeded();
+        currentEncounterEnemy = null;
+        SelectEncounterEnemy(forceReselect: true);
     }
 
     public void OnCombatVictory(int remainingPlayerHp)
@@ -337,10 +474,14 @@ public class GameManager : MonoBehaviour
         int goldReward = 25 + (currentRoom * 10);
         gold += goldReward;
 
-        if (currentRoom >= maxRooms)
+        bool wasBossEncounter = currentEncounterEnemy != null && currentEncounterEnemy.enemyType == EnemyType.Boss;
+        combatsCompleted++;
+
+        if (wasBossEncounter || combatsCompleted > normalCombatsBeforeBoss || currentRoom >= maxRooms)
         {
-            // ¡Derrotado el Rey Goblin Brujo! Victoria de la partida
+            // ¡Derrotado el Boss tras los 5 combates! Victoria de la partida
             DeleteSaveFile();
+            currentEncounterEnemy = null;
             LastRunEndedInVictory = true;
             ShowEpilogueOnMenu = true;
             LoadSceneSafe(MainMenuSceneName, CombatSceneName);
@@ -348,6 +489,7 @@ public class GameManager : MonoBehaviour
         else
         {
             currentRoom++;
+            SelectEncounterEnemy(forceReselect: true);
             SaveRun();
             LoadSceneSafe(BuildSceneName, CombatSceneName);
         }
@@ -387,6 +529,8 @@ public class GameManager : MonoBehaviour
             {
                 currentRoom = currentRoom,
                 maxRooms = maxRooms,
+                combatsCompleted = combatsCompleted,
+                currentEnemyName = currentEncounterEnemy != null ? currentEncounterEnemy.enemyName : "",
                 playerCurrentHealth = playerCurrentHealth,
                 playerMaxHealth = playerMaxHealth,
                 gold = gold,
@@ -425,11 +569,20 @@ public class GameManager : MonoBehaviour
             if (data == null) return false;
 
             currentRoom = data.currentRoom;
-            maxRooms = data.maxRooms;
+            maxRooms = data.maxRooms > 0 ? data.maxRooms : normalCombatsBeforeBoss + 1;
+            combatsCompleted = data.combatsCompleted;
             playerCurrentHealth = data.playerCurrentHealth;
             playerMaxHealth = data.playerMaxHealth;
             gold = data.gold;
             rouletteSegmentCount = Mathf.Clamp(data.rouletteSegmentCount, 4, 10);
+
+            currentEncounterEnemy = !string.IsNullOrEmpty(data.currentEnemyName)
+                ? allEnemiesCatalog.Find(e => e != null && e.enemyName == data.currentEnemyName)
+                : null;
+            if (currentEncounterEnemy == null)
+            {
+                SelectEncounterEnemy(forceReselect: true);
+            }
 
             equippedRouletteAbilities.Clear();
             foreach (string abName in data.equippedAbilityNames)

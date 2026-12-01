@@ -182,13 +182,10 @@ public class BuildScreenController : MonoBehaviour
         if (GameManager.Instance == null) return;
         GameManager gm = GameManager.Instance;
 
-        string nextEnemy = gm.currentRoom switch
-        {
-            1 => "Esbirro Goblin",
-            2 => "Guardia del Casino",
-            3 => "Chamán Goblin",
-            _ => "REY GOBLIN BRUJO (JEFE FINAL)"
-        };
+        EnemySO nextEnemySO = gm.SelectEncounterEnemy();
+        string nextEnemy = nextEnemySO != null
+            ? (nextEnemySO.enemyType == EnemyType.Boss ? $"{nextEnemySO.enemyName} (JEFE FINAL)" : nextEnemySO.enemyName)
+            : (gm.IsBossCombat() ? "JEFE DEL CASINO" : "Enemigo Aleatorio");
 
         if (headerStatsText != null)
         {

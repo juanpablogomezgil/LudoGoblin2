@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4a28d9f36057447da42b7019e8cca89e, type: 3}
+  m_Name: GuardiaDelCasino
+  m_EditorClassIdentifier: Assembly-CSharp::EnemySO
+  enemyName: Guardia del Casino
+  enemyType: 0
+  maxHealth: 32
+  baseShield: 4
+  moves:
+  - actionName: Porrazo de Ficha
+    actionType: 0
+    value: 8
+    poisonStacks: 0
+    statusEffects: []
+    weight: 55
+    animationTrigger: 2_Attack
+    description: Golpe contundente con su garrote pesado.
+  - actionName: Escudo de Latón
+    actionType: 1
+    value: 7
+    poisonStacks: 0
+    statusEffects: []
+    weight: 35
+    animationTrigger: 2_Attack
+    description: Adopta postura defensiva (+7 Escudo).
+  - actionName: Golpe Debilitante
+    actionType: 0
+    value: 5
+    poisonStacks: 0
+    statusEffects:
+    - effectType: 2
+      durationOrStacks: 1
+    weight: 10
+    animationTrigger: 2_Attack
+    description: Ataca y aplica 1 turno de Debilidad.
+  SPUM: {fileID: 1803688132455973106, guid: 58c6a9c70ecc5fb47b3c54f8f5f39916, type: 3}

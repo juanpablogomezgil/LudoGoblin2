@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4a28d9f36057447da42b7019e8cca89e, type: 3}
+  m_Name: ChamanGoblin
+  m_EditorClassIdentifier: Assembly-CSharp::EnemySO
+  enemyName: Chamán Goblin
+  enemyType: 0
+  maxHealth: 28
+  baseShield: 0
+  moves:
+  - actionName: Maldición Tóxica
+    actionType: 2
+    value: 4
+    poisonStacks: 4
+    statusEffects: []
+    weight: 45
+    animationTrigger: 2_Attack
+    description: Aplica 4 cargas de Veneno.
+  - actionName: Rayo de Azar
+    actionType: 0
+    value: 7
+    poisonStacks: 0
+    statusEffects: []
+    weight: 35
+    animationTrigger: 2_Attack
+    description: Descarga mágica de 7 de daño.
+  - actionName: Velo Arcano
+    actionType: 1
+    value: 6
+    poisonStacks: 0
+    statusEffects: []
+    weight: 20
+    animationTrigger: 2_Attack
+    description: Barrera mística (+6 Escudo).
+  SPUM: {fileID: 1803688132455973106, guid: 58c6a9c70ecc5fb47b3c54f8f5f39916, type: 3}

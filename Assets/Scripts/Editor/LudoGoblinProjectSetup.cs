@@ -30,6 +30,7 @@ public static class LudoGoblinProjectSetup
         else
         {
             CreateDefaultAbilityAssets();
+            SyncEnemyAssetsToResourcesFolder();
             EnsureBuildSettingsRegistered();
         }
     }
@@ -44,6 +45,7 @@ public static class LudoGoblinProjectSetup
         }
 
         CreateDefaultAbilityAssets();
+        SyncEnemyAssetsToResourcesFolder();
         EnsureAudioManagerPrefabExists();
 
         string previousScenePath = SceneManager.GetActiveScene().path;
@@ -174,6 +176,50 @@ public static class LudoGoblinProjectSetup
                 {
                     EditorUtility.CopySerialized(srcAb, dstAb);
                     EditorUtility.SetDirty(dstAb);
+                }
+            }
+        }
+    }
+
+    [MenuItem("LudoGoblin/Sincronizar Enemigos a Resources")]
+    public static void SyncEnemyAssetsToResourcesFolder()
+    {
+        string sourceFolder = "Assets/Scripts/Enemies";
+        if (!AssetDatabase.IsValidFolder(sourceFolder)) return;
+
+        if (!AssetDatabase.IsValidFolder("Assets/Resources"))
+        {
+            AssetDatabase.CreateFolder("Assets", "Resources");
+        }
+        string targetFolder = "Assets/Resources/Enemies";
+        if (!AssetDatabase.IsValidFolder(targetFolder))
+        {
+            AssetDatabase.CreateFolder("Assets/Resources", "Enemies");
+        }
+
+        string[] guids = AssetDatabase.FindAssets("t:EnemySO", new[] { sourceFolder });
+        foreach (string guid in guids)
+        {
+            string srcPath = AssetDatabase.GUIDToAssetPath(guid);
+            if (string.IsNullOrEmpty(srcPath)) continue;
+
+            string fileName = Path.GetFileName(srcPath);
+            string dstPath = $"{targetFolder}/{fileName}";
+
+            EnemySO srcEnemy = AssetDatabase.LoadAssetAtPath<EnemySO>(srcPath);
+            if (srcEnemy == null) continue;
+
+            if (!File.Exists(dstPath))
+            {
+                AssetDatabase.CopyAsset(srcPath, dstPath);
+            }
+            else
+            {
+                EnemySO dstEnemy = AssetDatabase.LoadAssetAtPath<EnemySO>(dstPath);
+                if (dstEnemy != null)
+                {
+                    EditorUtility.CopySerialized(srcEnemy, dstEnemy);
+                    EditorUtility.SetDirty(dstEnemy);
                 }
             }
         }
