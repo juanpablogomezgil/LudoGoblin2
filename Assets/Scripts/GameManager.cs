@@ -28,7 +28,10 @@ public class LudoGoblinSaveData
     public int playerCurrentHealth = 100;
     public int playerMaxHealth = 100;
     public int gold = 30;
-    public int rouletteSegmentCount = 8;
+    public int rouletteSegmentCount = 4;
+    public bool hasPendingAbilityReward = false;
+    public List<string> ownedAbilityNames = new List<string>();
+    public List<int> equippedInventoryIndices = new List<int>();
     public List<string> equippedAbilityNames = new List<string>();
     public List<int> consumableCounts = new List<int>();
 }
@@ -49,11 +52,15 @@ public class GameManager : MonoBehaviour
     public int playerCurrentHealth = 100;
     public int playerMaxHealth = 100;
     public int gold = 30;
-    [Range(4, 10)] public int rouletteSegmentCount = 8;
+    [Range(4, 10)] public int rouletteSegmentCount = 4;
+    public bool hasPendingAbilityReward = false;
 
-    [Header("Catálogo y Build de Habilidades")]
+    [Header("Catálogo, Inventario y Ruleta (Estilo Slay the Spire)")]
     public List<AbilitySO> allAbilitiesCatalog = new List<AbilitySO>();
+    public List<AbilitySO> ownedAbilities = new List<AbilitySO>();
+    public List<int> equippedInventoryIndices = new List<int>();
     public List<AbilitySO> equippedRouletteAbilities = new List<AbilitySO>();
+    public List<AbilitySO> currentRewardChoices = new List<AbilitySO>();
 
     [Header("Pool de Enemigos (ScriptableObjects)")]
     public List<EnemySO> allEnemiesCatalog = new List<EnemySO>();
@@ -443,19 +450,163 @@ public class GameManager : MonoBehaviour
 
     public void SyncEquippedRouletteSize()
     {
-        rouletteSegmentCount = Mathf.Clamp(rouletteSegmentCount, 4, 10);
         if (allAbilitiesCatalog.Count == 0) return;
-
-        while (equippedRouletteAbilities.Count < rouletteSegmentCount)
+        if (ownedAbilities.Count == 0)
         {
-            AbilitySO nextAb = allAbilitiesCatalog[equippedRouletteAbilities.Count % allAbilitiesCatalog.Count];
-            equippedRouletteAbilities.Add(nextAb);
+            InitializeStarterInventory();
+            return;
         }
 
-        while (equippedRouletteAbilities.Count > rouletteSegmentCount)
+        int maxAllowedSegments = Mathf.Min(10, ownedAbilities.Count);
+        rouletteSegmentCount = Mathf.Clamp(rouletteSegmentCount, Mathf.Min(4, maxAllowedSegments), maxAllowedSegments);
+
+        // Limpiar índices inválidos o duplicados para garantizar que cada carta/habilidad es única en la ruleta
+        HashSet<int> used = new HashSet<int>();
+        for (int i = equippedInventoryIndices.Count - 1; i >= 0; i--)
         {
-            equippedRouletteAbilities.RemoveAt(equippedRouletteAbilities.Count - 1);
+            int idx = equippedInventoryIndices[i];
+            if (idx < 0 || idx >= ownedAbilities.Count || ownedAbilities[idx] == null || !used.Add(idx))
+            {
+                equippedInventoryIndices.RemoveAt(i);
+            }
         }
+
+        while (equippedInventoryIndices.Count < rouletteSegmentCount)
+        {
+            int freeIdx = -1;
+            for (int i = 0; i < ownedAbilities.Count; i++)
+            {
+                if (!used.Contains(i) && ownedAbilities[i] != null)
+                {
+                    freeIdx = i;
+                    break;
+                }
+            }
+            if (freeIdx < 0) break;
+            equippedInventoryIndices.Add(freeIdx);
+            used.Add(freeIdx);
+        }
+
+        while (equippedInventoryIndices.Count > rouletteSegmentCount)
+        {
+            equippedInventoryIndices.RemoveAt(equippedInventoryIndices.Count - 1);
+        }
+
+        equippedRouletteAbilities.Clear();
+        foreach (int idx in equippedInventoryIndices)
+        {
+            equippedRouletteAbilities.Add(ownedAbilities[idx]);
+        }
+    }
+
+    public void InitializeStarterInventory()
+    {
+        ownedAbilities.Clear();
+        equippedInventoryIndices.Clear();
+        equippedRouletteAbilities.Clear();
+
+        AbilitySO baseAttack = allAbilitiesCatalog.Find(a => a != null &&
+            (a.abilityName.Contains("Ataque Base") || a.name.Contains("BaseAttack")));
+        if (baseAttack == null && allAbilitiesCatalog.Count > 0) baseAttack = allAbilitiesCatalog[0];
+
+        AbilitySO shieldAbility = allAbilitiesCatalog.Find(a => a != null &&
+            (a.abilityName.Contains("Escudo") || a.name.Contains("Escudo")));
+        if (shieldAbility == null && allAbilitiesCatalog.Count > 0) shieldAbility = allAbilitiesCatalog[0];
+
+        // El jugador empieza con 4 segmentos: 3 de ataque básico y 1 de escudo
+        for (int i = 0; i < 3; i++)
+        {
+            if (baseAttack != null) ownedAbilities.Add(baseAttack);
+        }
+        if (shieldAbility != null) ownedAbilities.Add(shieldAbility);
+
+        rouletteSegmentCount = 4;
+        for (int i = 0; i < ownedAbilities.Count; i++)
+        {
+            equippedInventoryIndices.Add(i);
+        }
+
+        SyncEquippedRouletteSize();
+    }
+
+    public List<int> GetUnequippedInventoryIndices()
+    {
+        HashSet<int> equippedSet = new HashSet<int>(equippedInventoryIndices);
+        List<int> unequipped = new List<int>();
+        for (int i = 0; i < ownedAbilities.Count; i++)
+        {
+            if (!equippedSet.Contains(i) && ownedAbilities[i] != null)
+            {
+                unequipped.Add(i);
+            }
+        }
+        return unequipped;
+    }
+
+    public bool SwapSegmentWithNextUnequipped(int segmentIndex)
+    {
+        if (segmentIndex < 0 || segmentIndex >= equippedInventoryIndices.Count) return false;
+        List<int> unequipped = GetUnequippedInventoryIndices();
+        if (unequipped.Count == 0) return false;
+
+        int currentInvIdx = equippedInventoryIndices[segmentIndex];
+        int chosenInvIdx = unequipped[0];
+        foreach (int candidate in unequipped)
+        {
+            if (candidate > currentInvIdx)
+            {
+                chosenInvIdx = candidate;
+                break;
+            }
+        }
+
+        equippedInventoryIndices[segmentIndex] = chosenInvIdx;
+        SyncEquippedRouletteSize();
+        return true;
+    }
+
+    public void GenerateAbilityRewardChoices(int count = 3)
+    {
+        InitializeCatalogsIfNeeded();
+        currentRewardChoices.Clear();
+
+        List<AbilitySO> pool = allAbilitiesCatalog.FindAll(a => a != null);
+        if (pool.Count == 0) return;
+
+        // Barajamos una copia para ofrecer 3 habilidades distintas al azar
+        for (int i = 0; i < pool.Count; i++)
+        {
+            int swapIdx = UnityEngine.Random.Range(i, pool.Count);
+            (pool[i], pool[swapIdx]) = (pool[swapIdx], pool[i]);
+        }
+
+        int finalCount = Mathf.Min(count, pool.Count);
+        for (int i = 0; i < finalCount; i++)
+        {
+            currentRewardChoices.Add(pool[i]);
+        }
+
+        hasPendingAbilityReward = currentRewardChoices.Count > 0;
+    }
+
+    public void ClaimAbilityReward(AbilitySO chosenAbility, bool expandSegmentIfPossible)
+    {
+        if (chosenAbility != null)
+        {
+            ownedAbilities.Add(chosenAbility);
+            int newIndex = ownedAbilities.Count - 1;
+
+            if (expandSegmentIfPossible && rouletteSegmentCount < 10 && rouletteSegmentCount < ownedAbilities.Count)
+            {
+                rouletteSegmentCount++;
+                equippedInventoryIndices.Add(newIndex);
+            }
+        }
+
+        hasPendingAbilityReward = false;
+        currentRewardChoices.Clear();
+        SyncEquippedRouletteSize();
+        SaveRun();
     }
 
     public void StartNewRun()
@@ -467,12 +618,12 @@ public class GameManager : MonoBehaviour
         playerMaxHealth = 100;
         playerCurrentHealth = 100;
         gold = 30;
-        rouletteSegmentCount = 8;
+        hasPendingAbilityReward = false;
+        currentRewardChoices.Clear();
         ShowEpilogueOnMenu = false;
         currentEncounterEnemy = null;
 
-        equippedRouletteAbilities.Clear();
-        SyncEquippedRouletteSize();
+        InitializeStarterInventory();
 
         // Resetear dados consumibles iniciales
         for (int i = 0; i < consumableDiceCatalog.Count; i++)
@@ -514,6 +665,7 @@ public class GameManager : MonoBehaviour
         {
             currentRoom++;
             SelectEncounterEnemy(forceReselect: true);
+            GenerateAbilityRewardChoices(3);
             SaveRun();
             LoadSceneSafe(BuildSceneName, CombatSceneName);
         }
@@ -558,8 +710,16 @@ public class GameManager : MonoBehaviour
                 playerCurrentHealth = playerCurrentHealth,
                 playerMaxHealth = playerMaxHealth,
                 gold = gold,
-                rouletteSegmentCount = rouletteSegmentCount
+                rouletteSegmentCount = rouletteSegmentCount,
+                hasPendingAbilityReward = hasPendingAbilityReward
             };
+
+            foreach (AbilitySO ab in ownedAbilities)
+            {
+                data.ownedAbilityNames.Add(ab != null ? ab.abilityName : "");
+            }
+
+            data.equippedInventoryIndices.AddRange(equippedInventoryIndices);
 
             foreach (AbilitySO ab in equippedRouletteAbilities)
             {
@@ -599,6 +759,11 @@ public class GameManager : MonoBehaviour
             playerMaxHealth = data.playerMaxHealth;
             gold = data.gold;
             rouletteSegmentCount = Mathf.Clamp(data.rouletteSegmentCount, 4, 10);
+            hasPendingAbilityReward = data.hasPendingAbilityReward;
+            if (hasPendingAbilityReward && currentRewardChoices.Count == 0)
+            {
+                GenerateAbilityRewardChoices(3);
+            }
 
             currentEncounterEnemy = !string.IsNullOrEmpty(data.currentEnemyName)
                 ? allEnemiesCatalog.Find(e => e != null && e.enemyName == data.currentEnemyName)
@@ -608,11 +773,32 @@ public class GameManager : MonoBehaviour
                 SelectEncounterEnemy(forceReselect: true);
             }
 
-            equippedRouletteAbilities.Clear();
-            foreach (string abName in data.equippedAbilityNames)
+            ownedAbilities.Clear();
+            equippedInventoryIndices.Clear();
+            if (data.ownedAbilityNames != null && data.ownedAbilityNames.Count > 0)
             {
-                AbilitySO match = allAbilitiesCatalog.Find(a => a.abilityName == abName);
-                if (match != null) equippedRouletteAbilities.Add(match);
+                foreach (string abName in data.ownedAbilityNames)
+                {
+                    AbilitySO match = allAbilitiesCatalog.Find(a => a.abilityName == abName);
+                    if (match != null) ownedAbilities.Add(match);
+                }
+                if (data.equippedInventoryIndices != null)
+                {
+                    equippedInventoryIndices.AddRange(data.equippedInventoryIndices);
+                }
+            }
+            else
+            {
+                // Compatibilidad con guardados anteriores
+                foreach (string abName in data.equippedAbilityNames)
+                {
+                    AbilitySO match = allAbilitiesCatalog.Find(a => a.abilityName == abName);
+                    if (match != null)
+                    {
+                        ownedAbilities.Add(match);
+                        equippedInventoryIndices.Add(ownedAbilities.Count - 1);
+                    }
+                }
             }
             SyncEquippedRouletteSize();
 

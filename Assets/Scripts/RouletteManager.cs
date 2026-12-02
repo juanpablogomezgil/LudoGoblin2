@@ -34,11 +34,14 @@ public class RouletteManager : MonoBehaviour
     private void Awake()
     {
         CacheDefaultAbilityIcon();
-        if (targetSegmentCount < 6)
+        if (GameManager.Instance != null)
         {
-            targetSegmentCount = (GameManager.Instance != null && GameManager.Instance.rouletteSegmentCount >= 6)
-                ? GameManager.Instance.rouletteSegmentCount
-                : 8;
+            GameManager.Instance.InitializeCatalogsIfNeeded();
+            targetSegmentCount = Mathf.Clamp(GameManager.Instance.rouletteSegmentCount, 4, 10);
+        }
+        else if (targetSegmentCount < 4)
+        {
+            targetSegmentCount = 4;
         }
         if (sliceRadius < 20f)
         {
@@ -285,8 +288,14 @@ public class RouletteManager : MonoBehaviour
     // Si el mazo de prueba solo tiene los 2 ataques iniciales, añade las habilidades del GDD desde Resources/Abilities (o las crea si no existen)
     private void EnsureDefaultGDDAbilitiesInDeck()
     {
+        if (GameManager.Instance != null && GameManager.Instance.equippedRouletteAbilities.Count > 0)
+        {
+            playerDeck = new List<AbilitySO>(GameManager.Instance.equippedRouletteAbilities);
+            return;
+        }
+
         playerDeck.RemoveAll(a => a == null);
-        if (playerDeck.Count >= 6) return;
+        if (playerDeck.Count >= 4) return;
 
 #if UNITY_EDITOR
         string[] editorGuids = UnityEditor.AssetDatabase.FindAssets("t:AbilitySO", new[] { "Assets/Scripts/Abilities" });
