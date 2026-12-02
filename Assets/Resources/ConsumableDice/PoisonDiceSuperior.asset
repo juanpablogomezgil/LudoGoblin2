@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e289605a342eaec4dafbbb671f628d4f, type: 3}
+  m_Name: PoisonDiceSuperior
+  m_EditorClassIdentifier: Assembly-CSharp::ConsumableDiceSO
+  id: poison_superior
+  diceName: Dado Veneno Superior
+  icon: {fileID: 0}
+  isFixedValue: 0
+  diceSides: 12
+  fixedValue: 0
+  actionType: 4
+  useDiceValueAsActionAmount: 1
+  actionAmount: 0
+  description: Genera 1d12 y envenena al enemigo con el valor que ha salido.
+  price: 32
+  startingCount: 0

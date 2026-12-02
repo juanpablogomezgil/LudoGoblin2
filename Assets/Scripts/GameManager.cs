@@ -7,14 +7,15 @@ using UnityEngine.SceneManagement;
 [Serializable]
 public class ConsumableDiceEntry
 {
-    public string id;
-    public string displayName;
-    public string description;
-    public int sides; // 0 = valor fijo
-    public int fixedValue;
-    public SpecialDiceBonusType bonusType;
-    public int price;
+    public ConsumableDiceSO diceData;
     public int count;
+
+    public string Id => diceData != null ? diceData.GetId() : "";
+    public string DisplayName => diceData != null ? diceData.diceName : "Dado Especial";
+    public string Description => diceData != null ? diceData.description : "";
+    public int Price => diceData != null ? diceData.price : 0;
+    public SpecialDiceBonusType BonusType => diceData != null ? diceData.actionType : SpecialDiceBonusType.None;
+    public Sprite Icon => diceData != null ? diceData.icon : null;
 }
 
 [Serializable]
@@ -95,75 +96,7 @@ public class GameManager : MonoBehaviour
     {
         if (consumableDiceCatalog.Count == 0)
         {
-            consumableDiceCatalog = new List<ConsumableDiceEntry>
-            {
-                new ConsumableDiceEntry
-                {
-                    id = "iron_basic",
-                    displayName = "Dado de Hierro",
-                    description = "Genera 1d6 y otorga el valor salido como Armadura al usarse.",
-                    sides = 6,
-                    fixedValue = 0,
-                    bonusType = SpecialDiceBonusType.IronArmor,
-                    price = 15,
-                    count = 1
-                },
-                new ConsumableDiceEntry
-                {
-                    id = "iron_master",
-                    displayName = "Dado Hierro Maestro",
-                    description = "Genera 1d20 y otorga el valor salido como Armadura al usarse.",
-                    sides = 20,
-                    fixedValue = 0,
-                    bonusType = SpecialDiceBonusType.IronArmor,
-                    price = 35,
-                    count = 0
-                },
-                new ConsumableDiceEntry
-                {
-                    id = "heal_basic",
-                    displayName = "Dado Curación Básico",
-                    description = "Genera un dado de valor 1 que cura al jugador al usarse.",
-                    sides = 0,
-                    fixedValue = 1,
-                    bonusType = SpecialDiceBonusType.HealBasic,
-                    price = 12,
-                    count = 1
-                },
-                new ConsumableDiceEntry
-                {
-                    id = "heal_superior",
-                    displayName = "Dado Curación Superior",
-                    description = "Genera 1d12, cura el valor salido y elimina efectos negativos.",
-                    sides = 12,
-                    fixedValue = 0,
-                    bonusType = SpecialDiceBonusType.HealSuperiorCleanse,
-                    price = 30,
-                    count = 0
-                },
-                new ConsumableDiceEntry
-                {
-                    id = "poison_basic",
-                    displayName = "Dado Veneno Básico",
-                    description = "Genera un dado de valor 3 que envenena al enemigo al usarse.",
-                    sides = 0,
-                    fixedValue = 3,
-                    bonusType = SpecialDiceBonusType.PoisonEnemy,
-                    price = 15,
-                    count = 1
-                },
-                new ConsumableDiceEntry
-                {
-                    id = "poison_superior",
-                    displayName = "Dado Veneno Superior",
-                    description = "Genera 1d12 y envenena al enemigo con el valor que ha salido.",
-                    sides = 12,
-                    fixedValue = 0,
-                    bonusType = SpecialDiceBonusType.PoisonEnemy,
-                    price = 32,
-                    count = 0
-                }
-            };
+            BuildDefaultConsumableCatalog();
         }
 
         if (allAbilitiesCatalog.Count == 0)
@@ -177,6 +110,96 @@ public class GameManager : MonoBehaviour
         }
 
         SyncEquippedRouletteSize();
+    }
+
+    private void BuildDefaultConsumableCatalog()
+    {
+        consumableDiceCatalog.Clear();
+        List<ConsumableDiceSO> loadedDice = new List<ConsumableDiceSO>();
+
+#if UNITY_EDITOR
+        string[] editorGuids = UnityEditor.AssetDatabase.FindAssets("t:ConsumableDiceSO", new[] { "Assets/Scripts/ConsumableDice" });
+        foreach (string guid in editorGuids)
+        {
+            string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+            ConsumableDiceSO diceSO = UnityEditor.AssetDatabase.LoadAssetAtPath<ConsumableDiceSO>(path);
+            if (diceSO != null && !loadedDice.Contains(diceSO))
+            {
+                loadedDice.Add(diceSO);
+            }
+        }
+#endif
+
+        ConsumableDiceSO[] resourceDice = Resources.LoadAll<ConsumableDiceSO>("ConsumableDice");
+        if (resourceDice != null && resourceDice.Length > 0)
+        {
+            foreach (ConsumableDiceSO diceSO in resourceDice)
+            {
+                if (diceSO != null && !loadedDice.Exists(x => x.GetId() == diceSO.GetId()))
+                {
+                    loadedDice.Add(diceSO);
+                }
+            }
+        }
+
+        EnsureConsumableInList(loadedDice, "iron_basic", "Dado de Hierro",
+            "Genera 1d6 y otorga el valor salido como Armadura al usarse.",
+            false, 6, 0, SpecialDiceBonusType.IronArmor, true, 0, 15, 1);
+
+        EnsureConsumableInList(loadedDice, "iron_master", "Dado Hierro Maestro",
+            "Genera 1d20 y otorga el valor salido como Armadura al usarse.",
+            false, 20, 0, SpecialDiceBonusType.IronArmor, true, 0, 35, 0);
+
+        EnsureConsumableInList(loadedDice, "heal_basic", "Dado Curación Básico",
+            "Genera un dado de valor 1 que cura al jugador al usarse.",
+            true, 6, 1, SpecialDiceBonusType.HealBasic, true, 0, 12, 1);
+
+        EnsureConsumableInList(loadedDice, "heal_superior", "Dado Curación Superior",
+            "Genera 1d12, cura el valor salido y elimina efectos negativos.",
+            false, 12, 0, SpecialDiceBonusType.HealSuperiorCleanse, true, 0, 30, 0);
+
+        EnsureConsumableInList(loadedDice, "poison_basic", "Dado Veneno Básico",
+            "Genera un dado de valor 3 que envenena al enemigo al usarse.",
+            true, 6, 3, SpecialDiceBonusType.PoisonEnemy, true, 0, 15, 1);
+
+        EnsureConsumableInList(loadedDice, "poison_superior", "Dado Veneno Superior",
+            "Genera 1d12 y envenena al enemigo con el valor que ha salido.",
+            false, 12, 0, SpecialDiceBonusType.PoisonEnemy, true, 0, 32, 0);
+
+        foreach (ConsumableDiceSO diceSO in loadedDice)
+        {
+            consumableDiceCatalog.Add(new ConsumableDiceEntry
+            {
+                diceData = diceSO,
+                count = diceSO.startingCount
+            });
+        }
+    }
+
+    private void EnsureConsumableInList(
+        List<ConsumableDiceSO> list, string id, string diceName, string desc,
+        bool isFixed, int sides, int fixedVal, SpecialDiceBonusType actionType,
+        bool useDiceValAsAmount, int actionAmt, int price, int startingCount)
+    {
+        if (list.Exists(d => d != null && (d.GetId() == id || d.diceName == diceName)))
+        {
+            return;
+        }
+
+        ConsumableDiceSO diceSO = ScriptableObject.CreateInstance<ConsumableDiceSO>();
+        diceSO.name = id;
+        diceSO.id = id;
+        diceSO.diceName = diceName;
+        diceSO.description = desc;
+        diceSO.isFixedValue = isFixed;
+        diceSO.diceSides = sides;
+        diceSO.fixedValue = fixedVal;
+        diceSO.actionType = actionType;
+        diceSO.useDiceValueAsActionAmount = useDiceValAsAmount;
+        diceSO.actionAmount = actionAmt;
+        diceSO.price = price;
+        diceSO.startingCount = startingCount;
+        list.Add(diceSO);
     }
 
     private void BuildDefaultEnemyCatalog()
@@ -454,7 +477,8 @@ public class GameManager : MonoBehaviour
         // Resetear dados consumibles iniciales
         for (int i = 0; i < consumableDiceCatalog.Count; i++)
         {
-            consumableDiceCatalog[i].count = (i == 0 || i == 2 || i == 4) ? 1 : 0;
+            ConsumableDiceEntry entry = consumableDiceCatalog[i];
+            entry.count = entry.diceData != null ? entry.diceData.startingCount : 0;
         }
 
         SelectEncounterEnemy(forceReselect: true);

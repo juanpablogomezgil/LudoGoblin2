@@ -49,6 +49,23 @@ public class DiceManager : MonoBehaviour
         return null;
     }
 
+    public DiceDraggable SpawnConsumableDice(ConsumableDiceSO diceSO)
+    {
+        if (diceSO == null || dicePrefab == null || diceSpawnArea == null) return null;
+
+        int rolledValue = diceSO.RollValue();
+        GameObject newDice = Instantiate(dicePrefab, diceSpawnArea);
+        activeDice.Add(newDice);
+
+        if (newDice.TryGetComponent(out DiceDraggable draggable))
+        {
+            draggable.SetupConsumableDice(rolledValue, diceSO);
+            return draggable;
+        }
+
+        return null;
+    }
+
     // Métodos directos para los 6 Dados Consumibles del GDD
     public void UseIronDiceBasic() => SpawnDice(6, SpecialDiceBonusType.IronArmor, "Hierro d6");
     public void UseIronDiceMaster() => SpawnDice(20, SpecialDiceBonusType.IronArmor, "Hierro d20");

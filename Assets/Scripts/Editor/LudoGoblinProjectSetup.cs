@@ -30,7 +30,9 @@ public static class LudoGoblinProjectSetup
         else
         {
             CreateDefaultAbilityAssets();
+            CreateDefaultConsumableDiceAssets();
             SyncEnemyAssetsToResourcesFolder();
+            SyncConsumableDiceAssetsToResourcesFolder();
             EnsureBuildSettingsRegistered();
         }
     }
@@ -45,7 +47,9 @@ public static class LudoGoblinProjectSetup
         }
 
         CreateDefaultAbilityAssets();
+        CreateDefaultConsumableDiceAssets();
         SyncEnemyAssetsToResourcesFolder();
+        SyncConsumableDiceAssetsToResourcesFolder();
         EnsureAudioManagerPrefabExists();
 
         string previousScenePath = SceneManager.GetActiveScene().path;
@@ -279,6 +283,105 @@ public static class LudoGoblinProjectSetup
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
+    }
+
+    private static void CreateDefaultConsumableDiceAssets()
+    {
+        string folder = "Assets/Scripts/ConsumableDice";
+        if (!AssetDatabase.IsValidFolder(folder))
+        {
+            AssetDatabase.CreateFolder("Assets/Scripts", "ConsumableDice");
+        }
+
+        CreateConsumableDiceAssetIfMissing($"{folder}/IronDiceBasic.asset", "iron_basic", "Dado de Hierro",
+            "Genera 1d6 y otorga el valor salido como Armadura al usarse.",
+            false, 6, 0, SpecialDiceBonusType.IronArmor, true, 0, 15, 1);
+
+        CreateConsumableDiceAssetIfMissing($"{folder}/IronDiceMaster.asset", "iron_master", "Dado Hierro Maestro",
+            "Genera 1d20 y otorga el valor salido como Armadura al usarse.",
+            false, 20, 0, SpecialDiceBonusType.IronArmor, true, 0, 35, 0);
+
+        CreateConsumableDiceAssetIfMissing($"{folder}/HealDiceBasic.asset", "heal_basic", "Dado Curación Básico",
+            "Genera un dado de valor 1 que cura al jugador al usarse.",
+            true, 6, 1, SpecialDiceBonusType.HealBasic, true, 0, 12, 1);
+
+        CreateConsumableDiceAssetIfMissing($"{folder}/HealDiceSuperior.asset", "heal_superior", "Dado Curación Superior",
+            "Genera 1d12, cura el valor salido y elimina efectos negativos.",
+            false, 12, 0, SpecialDiceBonusType.HealSuperiorCleanse, true, 0, 30, 0);
+
+        CreateConsumableDiceAssetIfMissing($"{folder}/PoisonDiceBasic.asset", "poison_basic", "Dado Veneno Básico",
+            "Genera un dado de valor 3 que envenena al enemigo al usarse.",
+            true, 6, 3, SpecialDiceBonusType.PoisonEnemy, true, 0, 15, 1);
+
+        CreateConsumableDiceAssetIfMissing($"{folder}/PoisonDiceSuperior.asset", "poison_superior", "Dado Veneno Superior",
+            "Genera 1d12 y envenena al enemigo con el valor que ha salido.",
+            false, 12, 0, SpecialDiceBonusType.PoisonEnemy, true, 0, 32, 0);
+    }
+
+    private static void CreateConsumableDiceAssetIfMissing(
+        string assetPath, string id, string diceName, string desc,
+        bool isFixed, int sides, int fixedVal, SpecialDiceBonusType actionType,
+        bool useDiceValAsAmount, int actionAmt, int price, int startingCount)
+    {
+        if (File.Exists(assetPath)) return;
+
+        ConsumableDiceSO dice = ScriptableObject.CreateInstance<ConsumableDiceSO>();
+        dice.id = id;
+        dice.diceName = diceName;
+        dice.description = desc;
+        dice.isFixedValue = isFixed;
+        dice.diceSides = sides;
+        dice.fixedValue = fixedVal;
+        dice.actionType = actionType;
+        dice.useDiceValueAsActionAmount = useDiceValAsAmount;
+        dice.actionAmount = actionAmt;
+        dice.price = price;
+        dice.startingCount = startingCount;
+        AssetDatabase.CreateAsset(dice, assetPath);
+    }
+
+    [MenuItem("LudoGoblin/Sincronizar Dados Consumibles a Resources")]
+    public static void SyncConsumableDiceAssetsToResourcesFolder()
+    {
+        string sourceFolder = "Assets/Scripts/ConsumableDice";
+        if (!AssetDatabase.IsValidFolder(sourceFolder)) return;
+
+        if (!AssetDatabase.IsValidFolder("Assets/Resources"))
+        {
+            AssetDatabase.CreateFolder("Assets", "Resources");
+        }
+        string targetFolder = "Assets/Resources/ConsumableDice";
+        if (!AssetDatabase.IsValidFolder(targetFolder))
+        {
+            AssetDatabase.CreateFolder("Assets/Resources", "ConsumableDice");
+        }
+
+        string[] guids = AssetDatabase.FindAssets("t:ConsumableDiceSO", new[] { sourceFolder });
+        foreach (string guid in guids)
+        {
+            string srcPath = AssetDatabase.GUIDToAssetPath(guid);
+            if (string.IsNullOrEmpty(srcPath)) continue;
+
+            string fileName = Path.GetFileName(srcPath);
+            string dstPath = $"{targetFolder}/{fileName}";
+
+            ConsumableDiceSO srcDice = AssetDatabase.LoadAssetAtPath<ConsumableDiceSO>(srcPath);
+            if (srcDice == null) continue;
+
+            if (!File.Exists(dstPath))
+            {
+                AssetDatabase.CopyAsset(srcPath, dstPath);
+            }
+            else
+            {
+                ConsumableDiceSO dstDice = AssetDatabase.LoadAssetAtPath<ConsumableDiceSO>(dstPath);
+                if (dstDice != null)
+                {
+                    EditorUtility.CopySerialized(srcDice, dstDice);
+                    EditorUtility.SetDirty(dstDice);
+                }
+            }
+        }
     }
 }
 #endif

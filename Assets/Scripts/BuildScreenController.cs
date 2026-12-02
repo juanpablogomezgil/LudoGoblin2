@@ -168,9 +168,9 @@ public class BuildScreenController : MonoBehaviour
         if (index < 0 || index >= shop.Count) return;
 
         ConsumableDiceEntry item = shop[index];
-        if (GameManager.Instance.gold < item.price) return;
+        if (GameManager.Instance.gold < item.Price) return;
 
-        GameManager.Instance.gold -= item.price;
+        GameManager.Instance.gold -= item.Price;
         item.count++;
         AudioManager.Instance?.PlayShopBuySound();
         GameManager.Instance.SaveRun();
@@ -241,14 +241,50 @@ public class BuildScreenController : MonoBehaviour
         {
             int itemIndex = i;
             ConsumableDiceEntry entry = gm.consumableDiceCatalog[i];
-            bool canAfford = gm.gold >= entry.price;
+            bool canAfford = gm.gold >= entry.Price;
+            string statsSummary = entry.diceData != null
+                ? $"{entry.diceData.GetDiceRollSummary()} | {entry.diceData.GetActionSummary()}"
+                : entry.Description;
 
             Button b = CreateButton(shopListContainer,
-                $"<color=#88EEFF>{entry.displayName}</color> (Tienes: x{entry.count}) — <color=#FFD700>{entry.price} Oro</color>\n<size=75%>{entry.description}</size>",
-                Vector2.zero, new Vector2(740f, 75f),
+                $"<color=#88EEFF>{entry.DisplayName}</color> (Tienes: x{entry.count}) — <color=#FFD700>{entry.Price} Oro</color>\n<size=72%>{statsSummary}</size>\n<size=70%><color=#D8D8D8>{entry.Description}</color></size>",
+                Vector2.zero, new Vector2(740f, 82f),
                 canAfford ? new Color(0.22f, 0.36f, 0.48f, 1f) : new Color(0.25f, 0.22f, 0.25f, 0.7f),
                 () => BuyConsumable(itemIndex));
             b.interactable = canAfford;
+
+            // Desplazar texto a la derecha para dejar espacio al icono del dado
+            TextMeshProUGUI btnText = b.GetComponentInChildren<TextMeshProUGUI>();
+            if (btnText != null)
+            {
+                RectTransform txtRt = btnText.GetComponent<RectTransform>();
+                txtRt.anchorMin = Vector2.zero;
+                txtRt.anchorMax = Vector2.one;
+                txtRt.offsetMin = new Vector2(82f, 4f);
+                txtRt.offsetMax = new Vector2(-12f, -4f);
+                btnText.alignment = TextAlignmentOptions.MidlineLeft;
+            }
+
+            // Contenedor de imagen del dado en la tienda
+            Sprite diceIcon = entry.Icon;
+            GameObject iconObj = new GameObject("ShopDiceIcon", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(LayoutElement));
+            iconObj.transform.SetParent(b.transform, false);
+            iconObj.GetComponent<LayoutElement>().ignoreLayout = true;
+
+            RectTransform iconRt = iconObj.GetComponent<RectTransform>();
+            iconRt.anchorMin = new Vector2(0f, 0.5f);
+            iconRt.anchorMax = new Vector2(0f, 0.5f);
+            iconRt.pivot = new Vector2(0.5f, 0.5f);
+            iconRt.anchoredPosition = new Vector2(42f, 0f);
+            iconRt.sizeDelta = new Vector2(56f, 56f);
+
+            Image img = iconObj.GetComponent<Image>();
+            img.sprite = diceIcon;
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            img.color = diceIcon != null
+                ? (canAfford ? Color.white : new Color(0.65f, 0.65f, 0.65f, 0.7f))
+                : new Color(1f, 1f, 1f, 0.12f);
         }
     }
 

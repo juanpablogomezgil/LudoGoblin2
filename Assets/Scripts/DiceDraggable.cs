@@ -19,6 +19,7 @@ public class DiceDraggable : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
     public TextMeshProUGUI valueText; 
     public SpecialDiceBonusType bonusType = SpecialDiceBonusType.None;
     public string diceDisplayName = "d6";
+    public ConsumableDiceSO consumableData;
     
     private RectTransform rectTransform;
     private CanvasGroup canvasGroup;
@@ -39,6 +40,24 @@ public class DiceDraggable : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
     }
 
     public void SetupDice(int value, SpecialDiceBonusType specialBonus = SpecialDiceBonusType.None, string labelPrefix = "")
+    {
+        consumableData = null;
+        ApplyVisualSetup(value, specialBonus, labelPrefix);
+    }
+
+    public void SetupConsumableDice(int value, ConsumableDiceSO diceSO)
+    {
+        consumableData = diceSO;
+        if (diceSO == null)
+        {
+            ApplyVisualSetup(value, SpecialDiceBonusType.None, "");
+            return;
+        }
+
+        ApplyVisualSetup(value, diceSO.actionType, diceSO.GetShortTag());
+    }
+
+    private void ApplyVisualSetup(int value, SpecialDiceBonusType specialBonus, string labelPrefix)
     {
         diceValue = value;
         bonusType = specialBonus;
@@ -66,38 +85,40 @@ public class DiceDraggable : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
 
     public void ApplySpecialBonus(HealthSystem playerHealth, EnemyController targetEnemy)
     {
+        int effectAmount = consumableData != null ? consumableData.CalculateActionAmount(diceValue) : diceValue;
+
         switch (bonusType)
         {
             case SpecialDiceBonusType.IronArmor:
                 if (playerHealth != null)
                 {
-                    playerHealth.AddShield(diceValue);
-                    Debug.Log($"[Dado Especial: {diceDisplayName}] Kael gana {diceValue} de Armadura.");
+                    playerHealth.AddShield(effectAmount);
+                    Debug.Log($"[Dado Especial: {diceDisplayName}] Kael gana {effectAmount} de Armadura.");
                 }
                 break;
 
             case SpecialDiceBonusType.HealBasic:
                 if (playerHealth != null)
                 {
-                    playerHealth.Heal(diceValue);
-                    Debug.Log($"[Dado Especial: {diceDisplayName}] Kael se cura {diceValue} HP.");
+                    playerHealth.Heal(effectAmount);
+                    Debug.Log($"[Dado Especial: {diceDisplayName}] Kael se cura {effectAmount} HP.");
                 }
                 break;
 
             case SpecialDiceBonusType.HealSuperiorCleanse:
                 if (playerHealth != null)
                 {
-                    playerHealth.Heal(diceValue);
+                    playerHealth.Heal(effectAmount);
                     playerHealth.ClearNegativeEffects();
-                    Debug.Log($"[Dado Especial: {diceDisplayName}] Kael se cura {diceValue} HP y elimina estados negativos.");
+                    Debug.Log($"[Dado Especial: {diceDisplayName}] Kael se cura {effectAmount} HP y elimina estados negativos.");
                 }
                 break;
 
             case SpecialDiceBonusType.PoisonEnemy:
                 if (targetEnemy != null)
                 {
-                    targetEnemy.ApplySingleStatusEffect(StatusEffectType.Poison, diceValue);
-                    Debug.Log($"[Dado Especial: {diceDisplayName}] Aplica {diceValue} de Veneno al enemigo.");
+                    targetEnemy.ApplySingleStatusEffect(StatusEffectType.Poison, effectAmount);
+                    Debug.Log($"[Dado Especial: {diceDisplayName}] Aplica {effectAmount} de Veneno al enemigo.");
                 }
                 break;
         }
