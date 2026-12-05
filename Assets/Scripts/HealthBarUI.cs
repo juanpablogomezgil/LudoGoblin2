@@ -11,6 +11,7 @@ public class HealthBarUI : MonoBehaviour
     [SerializeField] private TextMeshProUGUI healthText;
     [SerializeField] private TextMeshProUGUI statusText;
     [SerializeField] private TextMeshProUGUI nameText;
+    [SerializeField] private StatusEffectHUD statusEffectHUD;
 
     private EnemyController linkedEnemy;
 
@@ -27,7 +28,23 @@ public class HealthBarUI : MonoBehaviour
     {
         EnsureEnemyNameTextExists();
         AlignHealthTextWithSlider();
+        EnsureStatusHUDExists();
         UpdateUI();
+    }
+
+    private void EnsureStatusHUDExists()
+    {
+        if (statusEffectHUD == null)
+        {
+            statusEffectHUD = GetComponent<StatusEffectHUD>();
+            if (statusEffectHUD == null)
+            {
+                statusEffectHUD = gameObject.AddComponent<StatusEffectHUD>();
+            }
+        }
+
+        RectTransform sliderRt = healthSlider != null ? healthSlider.GetComponent<RectTransform>() : null;
+        statusEffectHUD.ConfigureContainerUnder(sliderRt);
     }
 
     private void EnsureEnemyNameTextExists()
@@ -140,7 +157,7 @@ public class HealthBarUI : MonoBehaviour
                 baseHp += $" <color=#66CCFF>[Esc:{healthSystem.CurrentShield}]</color>";
             }
 
-            if (statusText == null && !string.IsNullOrEmpty(statusSummary))
+            if (statusText == null && statusEffectHUD == null && !string.IsNullOrEmpty(statusSummary))
             {
                 healthText.text = $"{baseHp} {statusSummary}";
             }
@@ -153,6 +170,11 @@ public class HealthBarUI : MonoBehaviour
         if (statusText != null)
         {
             statusText.text = statusSummary;
+        }
+
+        if (statusEffectHUD != null)
+        {
+            statusEffectHUD.RefreshStatusEffects(healthSystem.ActiveEffects);
         }
     }
 

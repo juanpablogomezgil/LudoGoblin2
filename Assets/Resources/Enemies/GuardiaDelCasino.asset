@@ -20,7 +20,7 @@ MonoBehaviour:
   - actionName: Porrazo de Ficha
     actionType: 0
     value: 8
-    poisonStacks: 0
+    poisonStacks: 10
     statusEffects: []
     weight: 55
     animationTrigger: 2_Attack
@@ -36,7 +36,7 @@ MonoBehaviour:
   - actionName: Golpe Debilitante
     actionType: 0
     value: 5
-    poisonStacks: 0
+    poisonStacks: 10
     statusEffects:
     - effectType: 2
       durationOrStacks: 1

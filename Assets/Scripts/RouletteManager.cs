@@ -28,6 +28,9 @@ public class RouletteManager : MonoBehaviour
     public TurnManager turnManager; 
 
     private bool isSpinning = false;
+    private int remainingSpinsThisTurn = 1;
+
+    public bool HasBonusSpinsRemaining => remainingSpinsThisTurn > 0;
 
     private Sprite cachedDefaultAbilityIcon;
 
@@ -394,6 +397,11 @@ public class RouletteManager : MonoBehaviour
         }
     }
 
+    public void ResetTurnSpins(int bonusSpins)
+    {
+        remainingSpinsThisTurn = 1 + Mathf.Max(0, bonusSpins);
+    }
+
     public void EnableRouletteButton(bool enable)
     {
         if (rouletteButton != null) rouletteButton.interactable = enable;
@@ -401,8 +409,9 @@ public class RouletteManager : MonoBehaviour
 
     public void SpinRoulette()
     {
-        if (isSpinning) return;
+        if (isSpinning || remainingSpinsThisTurn <= 0) return;
 
+        remainingSpinsThisTurn--;
         EnableRouletteButton(false);
         if (playerDeck.Count == 0)
         {
@@ -470,6 +479,16 @@ public class RouletteManager : MonoBehaviour
 
         isSpinning = false;
 
-        if (turnManager != null) turnManager.ContinueToDicePhase();
+        if (turnManager != null)
+        {
+            if (turnManager.state == BattleState.RouletteSpin)
+            {
+                turnManager.ContinueToDicePhase();
+            }
+            else if (turnManager.state == BattleState.PlayerTurn && remainingSpinsThisTurn > 0)
+            {
+                EnableRouletteButton(true);
+            }
+        }
     }
 }

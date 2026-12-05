@@ -279,6 +279,11 @@ public class AbilitySlot : MonoBehaviour, IDropHandler
             int finalDamage = abilityData.CalculateDamage(finalDiceValues);
             if (finalDamage > 0)
             {
+                if (playerHealth != null && playerHealth.HasStatusEffect(StatusEffectType.Weakness))
+                {
+                    finalDamage = Mathf.Max(1, Mathf.RoundToInt(finalDamage * 0.75f));
+                    Debug.Log($"[Debilidad] El daño de Kael se reduce un 25% a {finalDamage}.");
+                }
                 AudioManager.Instance?.PlayAttackSound();
                 targetEnemy.ReceiveAttack(finalDamage);
             }

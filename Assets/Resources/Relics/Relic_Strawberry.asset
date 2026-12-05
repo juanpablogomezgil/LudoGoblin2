@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1fa4d352810c7e64faff8e43253ce501, type: 3}
+  m_Name: Relic_Strawberry
+  m_EditorClassIdentifier: Assembly-CSharp::RelicSO
+  id: relic_strawberry
+  relicName: Fresa del Casino
+  description: "Aumenta la vida m\xE1xima de Kael en +10."
+  icon: {fileID: 0}
+  rarity: 0
+  trigger: 2
+  targetTurn: 1
+  effectType: 0
+  effectValue: 10
+  shopPrice: 40

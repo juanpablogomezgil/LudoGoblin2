@@ -34,6 +34,7 @@ public class LudoGoblinSaveData
     public List<int> equippedInventoryIndices = new List<int>();
     public List<string> equippedAbilityNames = new List<string>();
     public List<int> consumableCounts = new List<int>();
+    public List<string> activeRelicIds = new List<string>();
 }
 
 public class GameManager : MonoBehaviour
@@ -454,6 +455,7 @@ public class GameManager : MonoBehaviour
         if (ownedAbilities.Count == 0)
         {
             InitializeStarterInventory();
+        RelicManager.Instance?.ClearActiveRelics();
             return;
         }
 
@@ -624,6 +626,7 @@ public class GameManager : MonoBehaviour
         currentEncounterEnemy = null;
 
         InitializeStarterInventory();
+        RelicManager.Instance?.ClearActiveRelics();
 
         // Resetear dados consumibles iniciales
         for (int i = 0; i < consumableDiceCatalog.Count; i++)
@@ -654,6 +657,10 @@ public class GameManager : MonoBehaviour
 
         if (wasBossEncounter || combatsCompleted > normalCombatsBeforeBoss || currentRoom >= maxRooms)
         {
+            if (wasBossEncounter)
+            {
+                RelicManager.Instance?.RewardBossRelic(includeBossRarity: true);
+            }
             // ¡Derrotado el Boss tras los 5 combates! Victoria de la partida
             DeleteSaveFile();
             currentEncounterEnemy = null;
@@ -731,6 +738,11 @@ public class GameManager : MonoBehaviour
                 data.consumableCounts.Add(entry.count);
             }
 
+            if (RelicManager.Instance != null)
+            {
+                data.activeRelicIds = RelicManager.Instance.GetActiveRelicIds();
+            }
+
             string json = JsonUtility.ToJson(data, true);
             File.WriteAllText(SaveFilePath, json);
             Debug.Log($"[SaveSystem] Partida guardada en Sala {currentRoom} (Oro: {gold}, HP: {playerCurrentHealth}/{playerMaxHealth}).");
@@ -805,6 +817,11 @@ public class GameManager : MonoBehaviour
             for (int i = 0; i < consumableDiceCatalog.Count && i < data.consumableCounts.Count; i++)
             {
                 consumableDiceCatalog[i].count = data.consumableCounts[i];
+            }
+
+            if (RelicManager.Instance != null)
+            {
+                RelicManager.Instance.LoadActiveRelicsByIds(data.activeRelicIds);
             }
 
             return true;

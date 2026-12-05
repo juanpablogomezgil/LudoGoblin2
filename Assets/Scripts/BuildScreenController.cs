@@ -15,6 +15,7 @@ public class BuildScreenController : MonoBehaviour
     private Transform segmentsListContainer;
     private Transform shopListContainer;
     private GameObject rewardOverlayPanel;
+    private List<RelicSO> shopRelicOffers = new List<RelicSO>();
 
     private void Start()
     {
@@ -24,7 +25,15 @@ public class BuildScreenController : MonoBehaviour
             GameManager.Instance.InitializeCatalogsIfNeeded();
             GameManager.Instance.SaveRun();
         }
+        if (RelicManager.Instance != null)
+        {
+            shopRelicOffers = RelicManager.Instance.GetAvailableShopRelics(2);
+        }
         BuildUI();
+        if (FindFirstObjectByType<RelicHUD>() == null)
+        {
+            gameObject.AddComponent<RelicHUD>();
+        }
         RefreshAll();
     }
 
@@ -318,6 +327,60 @@ public class BuildScreenController : MonoBehaviour
             img.color = diceIcon != null
                 ? (canAfford ? Color.white : new Color(0.65f, 0.65f, 0.65f, 0.7f))
                 : new Color(1f, 1f, 1f, 0.12f);
+        }
+
+        // Reliquias disponibles en la tienda
+        if (RelicManager.Instance != null && shopRelicOffers.Count > 0)
+        {
+            foreach (RelicSO relic in shopRelicOffers)
+            {
+                if (relic == null || RelicManager.Instance.HasRelic(relic)) continue;
+                bool canAffordRelic = gm.gold >= relic.shopPrice;
+                string rColor = relic.GetRarityColorHex();
+
+                Button rb = CreateButton(shopListContainer,
+                    $"<color={rColor}>[Reliquia] {relic.relicName}</color> ({relic.rarity}) — <color=#FFD700>{relic.shopPrice} Oro</color>\n<size=72%><color=#D8D8D8>{relic.description}</color></size>",
+                    Vector2.zero, new Vector2(740f, 74f),
+                    canAffordRelic ? new Color(0.32f, 0.24f, 0.42f, 1f) : new Color(0.25f, 0.22f, 0.25f, 0.7f),
+                    () =>
+                    {
+                        if (RelicManager.Instance.TryBuyRelic(relic))
+                        {
+                            RefreshAll();
+                        }
+                    });
+                rb.interactable = canAffordRelic;
+
+                TextMeshProUGUI rTxt = rb.GetComponentInChildren<TextMeshProUGUI>();
+                if (rTxt != null)
+                {
+                    RectTransform txtRt = rTxt.GetComponent<RectTransform>();
+                    txtRt.anchorMin = Vector2.zero;
+                    txtRt.anchorMax = Vector2.one;
+                    txtRt.offsetMin = new Vector2(82f, 4f);
+                    txtRt.offsetMax = new Vector2(-12f, -4f);
+                    rTxt.alignment = TextAlignmentOptions.MidlineLeft;
+                }
+
+                GameObject iconObj = new GameObject("ShopRelicIcon", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(LayoutElement));
+                iconObj.transform.SetParent(rb.transform, false);
+                iconObj.GetComponent<LayoutElement>().ignoreLayout = true;
+
+                RectTransform iconRt = iconObj.GetComponent<RectTransform>();
+                iconRt.anchorMin = new Vector2(0f, 0.5f);
+                iconRt.anchorMax = new Vector2(0f, 0.5f);
+                iconRt.pivot = new Vector2(0.5f, 0.5f);
+                iconRt.anchoredPosition = new Vector2(42f, 0f);
+                iconRt.sizeDelta = new Vector2(52f, 52f);
+
+                Image img = iconObj.GetComponent<Image>();
+                img.sprite = relic.icon;
+                img.preserveAspect = true;
+                img.raycastTarget = false;
+                img.color = relic.icon != null
+                    ? (canAffordRelic ? Color.white : new Color(0.65f, 0.65f, 0.65f, 0.7f))
+                    : new Color(1f, 1f, 1f, 0.12f);
+            }
         }
 
         RefreshRewardModal();

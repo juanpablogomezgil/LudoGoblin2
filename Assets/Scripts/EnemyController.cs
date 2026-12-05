@@ -149,6 +149,12 @@ public class EnemyController : MonoBehaviour
     }
 
     // 3. Llamado por TurnManager al inicio/final del turno del enemigo
+    public void ProcessStartOfTurnEffects()
+    {
+        if (healthSystem == null || healthSystem.IsDead) return;
+        healthSystem.ProcessStartOfTurnEffects();
+    }
+
     public void ProcessEndOfTurnEffects()
     {
         if (healthSystem == null || healthSystem.IsDead) return;

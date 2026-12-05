@@ -14,12 +14,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
   abilityName: Ataque Base
   description: Pues eso, el ataque mas normalillo que se puede hacer
-  icon: {fileID: 3565688429636676789, guid: ca450f75bb801224d8447f76896624fe, type: 3}
+  icon: {fileID: 0}
   requirement: 1
   targetValue: 8
   maxDiceSlots: 3
   useDiceValueAsDamage: 0
-  baseDamageAmount: 3
+  baseDamageAmount: 9
+  useDiceValueAsHeal: 0
   healAmount: 0
+  useDiceValueAsShield: 0
   shieldAmount: 0
   statusEffects: []

@@ -31,8 +31,10 @@ public static class LudoGoblinProjectSetup
         {
             CreateDefaultAbilityAssets();
             CreateDefaultConsumableDiceAssets();
+            CreateDefaultRelicAssets();
             SyncEnemyAssetsToResourcesFolder();
             SyncConsumableDiceAssetsToResourcesFolder();
+            SyncRelicAssetsToResourcesFolder();
             EnsureBuildSettingsRegistered();
         }
     }
@@ -48,8 +50,10 @@ public static class LudoGoblinProjectSetup
 
         CreateDefaultAbilityAssets();
         CreateDefaultConsumableDiceAssets();
+        CreateDefaultRelicAssets();
         SyncEnemyAssetsToResourcesFolder();
         SyncConsumableDiceAssetsToResourcesFolder();
+        SyncRelicAssetsToResourcesFolder();
         EnsureAudioManagerPrefabExists();
 
         string previousScenePath = SceneManager.GetActiveScene().path;
@@ -379,6 +383,130 @@ public static class LudoGoblinProjectSetup
                 {
                     EditorUtility.CopySerialized(srcDice, dstDice);
                     EditorUtility.SetDirty(dstDice);
+                }
+            }
+        }
+    }
+
+    private static void CreateDefaultRelicAssets()
+    {
+        string folder = "Assets/Scripts/Relics";
+        if (!AssetDatabase.IsValidFolder(folder))
+        {
+            AssetDatabase.CreateFolder("Assets/Scripts", "Relics");
+        }
+
+        // Comunes (inspiradas en Slay the Spire)
+        CreateRelicAssetIfMissing($"{folder}/Relic_Strawberry.asset", "relic_strawberry", "Fresa del Casino",
+            "Aumenta la vida máxima de Kael en +10.",
+            RelicRarity.Common, RelicTrigger.PassiveDuringTurn, 1, RelicEffectType.IncreaseMaxHealth, 10, 40);
+
+        CreateRelicAssetIfMissing($"{folder}/Relic_Anchor.asset", "relic_anchor", "Ancla del Tahúr",
+            "Ganas +6 de Escudo en el Turno 1 de cada combate.",
+            RelicRarity.Common, RelicTrigger.OnSpecificTurn, 1, RelicEffectType.GainShield, 6, 40);
+
+        CreateRelicAssetIfMissing($"{folder}/Relic_BagOfMarbles.asset", "relic_bag_of_marbles", "Bolsa de Canicas",
+            "Al iniciar el combate, aplica 1 de Vulnerabilidad al enemigo.",
+            RelicRarity.Common, RelicTrigger.StartCombat, 1, RelicEffectType.ApplyVulnerabilityToEnemy, 1, 45);
+
+        CreateRelicAssetIfMissing($"{folder}/Relic_BurningBlood.asset", "relic_burning_blood", "Sangre Ardiente",
+            "Al iniciar cada combate, Kael recupera +4 HP.",
+            RelicRarity.Common, RelicTrigger.StartCombat, 1, RelicEffectType.HealPlayer, 4, 50);
+
+        CreateRelicAssetIfMissing($"{folder}/Relic_TwistedFunnel.asset", "relic_twisted_funnel", "Embudo Tóxico",
+            "Al iniciar el combate, aplica 2 cargas de Veneno al enemigo.",
+            RelicRarity.Common, RelicTrigger.StartCombat, 1, RelicEffectType.ApplyPoisonToEnemy, 2, 45);
+
+        // Raras
+        CreateRelicAssetIfMissing($"{folder}/Relic_Pear.asset", "relic_pear", "Pera Dorada",
+            "Aumenta la vida máxima de Kael en +20.",
+            RelicRarity.Rare, RelicTrigger.PassiveDuringTurn, 1, RelicEffectType.IncreaseMaxHealth, 20, 70);
+
+        CreateRelicAssetIfMissing($"{folder}/Relic_Orichalcum.asset", "relic_orichalcum", "Orichalcum del Tahúr",
+            "Al finalizar tu turno, ganas +2 de Escudo por cada dado sin usar en la mesa.",
+            RelicRarity.Rare, RelicTrigger.PlayerTurnEnd, 1, RelicEffectType.ShieldPerUnusedDice, 2, 75);
+
+        CreateRelicAssetIfMissing($"{folder}/Relic_BagOfPreparation.asset", "relic_bag_of_preparation", "Bolsa de Preparación",
+            "Obtienes +1 dado adicional en tu Dadopool cada turno.",
+            RelicRarity.Rare, RelicTrigger.PassiveDuringTurn, 1, RelicEffectType.BonusDicePool, 1, 85);
+
+        CreateRelicAssetIfMissing($"{folder}/Relic_HornCleat.asset", "relic_horn_cleat", "Cornamusa de Hierro",
+            "Ganas +10 de Escudo al inicio del Turno 2 de cada combate.",
+            RelicRarity.Rare, RelicTrigger.OnSpecificTurn, 2, RelicEffectType.GainShield, 10, 70);
+
+        // Jefe (Boss)
+        CreateRelicAssetIfMissing($"{folder}/Relic_LoadedWheel.asset", "relic_loaded_wheel", "Ruleta del Rey Goblin",
+            "Otorga +1 giro adicional de ruleta por turno para re-tirar tu habilidad.",
+            RelicRarity.Boss, RelicTrigger.PassiveDuringTurn, 1, RelicEffectType.BonusRouletteSpins, 1, 110);
+
+        CreateRelicAssetIfMissing($"{folder}/Relic_CursedDiceSet.asset", "relic_cursed_dice_set", "Juego de Dados Malditos",
+            "Obtienes +2 dados adicionales en tu Dadopool cada turno.",
+            RelicRarity.Boss, RelicTrigger.PassiveDuringTurn, 1, RelicEffectType.BonusDicePool, 2, 130);
+
+        CreateRelicAssetIfMissing($"{folder}/Relic_EmeraldCrown.asset", "relic_emerald_crown", "Corona de Esmeralda",
+            "Al inicio de cada turno de Kael, ganas +4 de Escudo automáticamente.",
+            RelicRarity.Boss, RelicTrigger.PlayerTurnStart, 1, RelicEffectType.GainShield, 4, 120);
+    }
+
+    private static void CreateRelicAssetIfMissing(
+        string assetPath, string id, string relicName, string desc,
+        RelicRarity rarity, RelicTrigger trigger, int targetTurn,
+        RelicEffectType effectType, int effectValue, int shopPrice)
+    {
+        if (File.Exists(assetPath)) return;
+
+        RelicSO relic = ScriptableObject.CreateInstance<RelicSO>();
+        relic.id = id;
+        relic.relicName = relicName;
+        relic.description = desc;
+        relic.rarity = rarity;
+        relic.trigger = trigger;
+        relic.targetTurn = targetTurn;
+        relic.effectType = effectType;
+        relic.effectValue = effectValue;
+        relic.shopPrice = shopPrice;
+        AssetDatabase.CreateAsset(relic, assetPath);
+    }
+
+    [MenuItem("LudoGoblin/Sincronizar Reliquias a Resources")]
+    public static void SyncRelicAssetsToResourcesFolder()
+    {
+        string sourceFolder = "Assets/Scripts/Relics";
+        if (!AssetDatabase.IsValidFolder(sourceFolder)) return;
+
+        if (!AssetDatabase.IsValidFolder("Assets/Resources"))
+        {
+            AssetDatabase.CreateFolder("Assets", "Resources");
+        }
+        string targetFolder = "Assets/Resources/Relics";
+        if (!AssetDatabase.IsValidFolder(targetFolder))
+        {
+            AssetDatabase.CreateFolder("Assets/Resources", "Relics");
+        }
+
+        string[] guids = AssetDatabase.FindAssets("t:RelicSO", new[] { sourceFolder });
+        foreach (string guid in guids)
+        {
+            string srcPath = AssetDatabase.GUIDToAssetPath(guid);
+            if (string.IsNullOrEmpty(srcPath)) continue;
+
+            string fileName = Path.GetFileName(srcPath);
+            string dstPath = $"{targetFolder}/{fileName}";
+
+            RelicSO srcRelic = AssetDatabase.LoadAssetAtPath<RelicSO>(srcPath);
+            if (srcRelic == null) continue;
+
+            if (!File.Exists(dstPath))
+            {
+                AssetDatabase.CopyAsset(srcPath, dstPath);
+            }
+            else
+            {
+                RelicSO dstRelic = AssetDatabase.LoadAssetAtPath<RelicSO>(dstPath);
+                if (dstRelic != null)
+                {
+                    EditorUtility.CopySerialized(srcRelic, dstRelic);
+                    EditorUtility.SetDirty(dstRelic);
                 }
             }
         }
