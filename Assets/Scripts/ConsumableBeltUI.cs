@@ -33,29 +33,42 @@ public class ConsumableBeltUI : MonoBehaviour
         mainCanvas = FindFirstObjectByType<Canvas>();
         if (mainCanvas == null || GameManager.Instance == null) return;
 
-        GameObject panelObj = new GameObject("ConsumableDiceBelt", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(HorizontalLayoutGroup));
+        GameObject panelObj = new GameObject("ConsumableDiceBelt", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(GridLayoutGroup));
         panelObj.transform.SetParent(mainCanvas.transform, false);
+
+        var catalog = GameManager.Instance.consumableDiceCatalog;
+        const int columns = 2;
+        int totalItems = Mathf.Max(1, catalog.Count);
+        int rows = Mathf.Max(1, Mathf.CeilToInt(totalItems / (float)columns));
+
+        Vector2 cellSize = new Vector2(68f, 68f);
+        Vector2 spacing = new Vector2(10f, 10f);
+        RectOffset padding = new RectOffset(10, 10, 10, 10);
+
+        float panelWidth = padding.left + padding.right + (columns * cellSize.x) + ((columns - 1) * spacing.x);
+        float panelHeight = padding.top + padding.bottom + (rows * cellSize.y) + ((rows - 1) * spacing.y);
 
         beltContainer = panelObj.GetComponent<RectTransform>();
         beltContainer.anchorMin = new Vector2(0.5f, 0.5f);
         beltContainer.anchorMax = new Vector2(0.5f, 0.5f);
         beltContainer.pivot = new Vector2(0.5f, 0.5f);
-        beltContainer.anchoredPosition = new Vector2(-575f, -460f);
-        beltContainer.sizeDelta = new Vector2(740f, 76f);
+        // Alineado abajo a la izquierda con margen seguro, sin solapar la mesa central de dados ni a Kael
+        beltContainer.anchoredPosition = new Vector2(-915f + (panelWidth * 0.5f), -495f + (panelHeight * 0.5f));
+        beltContainer.sizeDelta = new Vector2(panelWidth, panelHeight);
 
         Image panelBg = panelObj.GetComponent<Image>();
         panelBg.color = new Color(0.12f, 0.1f, 0.16f, 0.88f);
 
-        HorizontalLayoutGroup hlg = panelObj.GetComponent<HorizontalLayoutGroup>();
-        hlg.padding = new RectOffset(8, 8, 6, 6);
-        hlg.spacing = 8f;
-        hlg.childAlignment = TextAnchor.MiddleCenter;
-        hlg.childControlWidth = true;
-        hlg.childControlHeight = true;
-        hlg.childForceExpandWidth = true;
-        hlg.childForceExpandHeight = true;
+        GridLayoutGroup glg = panelObj.GetComponent<GridLayoutGroup>();
+        glg.padding = padding;
+        glg.cellSize = cellSize;
+        glg.spacing = spacing;
+        glg.startCorner = GridLayoutGroup.Corner.UpperLeft;
+        glg.startAxis = GridLayoutGroup.Axis.Horizontal;
+        glg.childAlignment = TextAnchor.UpperCenter;
+        glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        glg.constraintCount = columns;
 
-        var catalog = GameManager.Instance.consumableDiceCatalog;
         for (int i = 0; i < catalog.Count; i++)
         {
             int index = i;
@@ -99,6 +112,8 @@ public class ConsumableBeltUI : MonoBehaviour
             badgeTmp.fontSize = 13f;
             badgeTmp.fontStyle = FontStyles.Bold;
             badgeTmp.color = Color.white;
+            badgeTmp.outlineWidth = 0.25f;
+            badgeTmp.outlineColor = Color.black;
             badgeTmp.raycastTarget = false;
 
             // Hover tooltip sobre cada dado
@@ -124,8 +139,8 @@ public class ConsumableBeltUI : MonoBehaviour
         tooltipPanel = tipObj.GetComponent<RectTransform>();
         tooltipPanel.anchorMin = new Vector2(0.5f, 0.5f);
         tooltipPanel.anchorMax = new Vector2(0.5f, 0.5f);
-        tooltipPanel.pivot = new Vector2(0.5f, 0f);
-        tooltipPanel.sizeDelta = new Vector2(320f, 118f);
+        tooltipPanel.pivot = new Vector2(0f, 0.5f);
+        tooltipPanel.sizeDelta = new Vector2(310f, 118f);
 
         Image tipBg = tipObj.GetComponent<Image>();
         tipBg.color = new Color(0.08f, 0.07f, 0.12f, 0.96f);
@@ -157,21 +172,33 @@ public class ConsumableBeltUI : MonoBehaviour
         tooltipPanel.gameObject.SetActive(true);
         tooltipPanel.SetAsLastSibling();
 
-        // Posicionar el tooltip justo encima del dado sobre el que está el cursor
-        Vector3[] corners = new Vector3[4];
-        targetRect.GetWorldCorners(corners);
-        Vector3 topCenterWorld = (corners[1] + corners[2]) * 0.5f;
+        // Posicionar el tooltip a la derecha del grid para no tapar las demás filas de dados consumibles
+        Vector3[] targetCorners = new Vector3[4];
+        targetRect.GetWorldCorners(targetCorners);
+        Vector3 targetCenterYWorld = (targetCorners[2] + targetCorners[3]) * 0.5f;
+
+        Vector3 anchorWorld = targetCenterYWorld;
+        if (beltContainer != null)
+        {
+            Vector3[] beltCorners = new Vector3[4];
+            beltContainer.GetWorldCorners(beltCorners);
+            float beltRightWorldX = beltCorners[2].x;
+            anchorWorld = new Vector3(beltRightWorldX, targetCenterYWorld.y, targetCenterYWorld.z);
+        }
 
         RectTransform canvasRt = mainCanvas.GetComponent<RectTransform>();
         Camera cam = mainCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : mainCanvas.worldCamera;
-        Vector2 screenPoint = RectTransformUtility.WorldToScreenPoint(cam, topCenterWorld);
+        Vector2 screenPoint = RectTransformUtility.WorldToScreenPoint(cam, anchorWorld);
         if (RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRt, screenPoint, cam, out Vector2 localPos))
         {
-            float halfW = tooltipPanel.sizeDelta.x * 0.5f;
-            float maxX = (canvasRt.rect.width * 0.5f) - halfW - 12f;
-            float minX = -(canvasRt.rect.width * 0.5f) + halfW + 12f;
-            localPos.x = Mathf.Clamp(localPos.x, minX, maxX);
-            localPos.y += 10f;
+            float halfH = tooltipPanel.sizeDelta.y * 0.5f;
+            float maxX = (canvasRt.rect.width * 0.5f) - tooltipPanel.sizeDelta.x - 12f;
+            float minX = -(canvasRt.rect.width * 0.5f) + 12f;
+            float maxY = (canvasRt.rect.height * 0.5f) - halfH - 12f;
+            float minY = -(canvasRt.rect.height * 0.5f) + halfH + 12f;
+
+            localPos.x = Mathf.Clamp(localPos.x + 12f, minX, maxX);
+            localPos.y = Mathf.Clamp(localPos.y, minY, maxY);
             tooltipPanel.anchoredPosition = localPos;
         }
     }

@@ -33,6 +33,8 @@ public class RouletteManager : MonoBehaviour
     public bool HasBonusSpinsRemaining => remainingSpinsThisTurn > 0;
 
     private Sprite cachedDefaultAbilityIcon;
+    private RectTransform roulettePointer;
+    private Vector2 pointerBaseAnchoredPos;
 
     private void Awake()
     {
@@ -144,7 +146,10 @@ public class RouletteManager : MonoBehaviour
                 float angleRad = angleDeg * Mathf.Deg2Rad;
                 rt.anchoredPosition = new Vector2(Mathf.Cos(angleRad), Mathf.Sin(angleRad)) * sliceRadius;
                 rt.sizeDelta = new Vector2(34f, 34f);
-                rt.localRotation = Quaternion.identity;
+                if (!isSpinning)
+                {
+                    rouletteSlices[i].ResetToUprightRotation();
+                }
                 rt.SetAsLastSibling(); // Mantener el icono siempre encima de los gajos de fondo
             }
         }
@@ -259,33 +264,144 @@ public class RouletteManager : MonoBehaviour
             gemImg.color = new Color(0.18f, 0.12f, 0.24f, 1f); // Obsidiana casino
             gemImg.raycastTarget = false;
         }
+
+        // 3. Topes / clavijas doradas en el borde entre cada segmento (chocan con RoulettePointer)
+        Transform existingPegs = rouletteWheel.Find("RimPegsContainer");
+        GameObject pegsObj;
+        if (existingPegs == null)
+        {
+            pegsObj = new GameObject("RimPegsContainer", typeof(RectTransform));
+            pegsObj.transform.SetParent(rouletteWheel, false);
+            RectTransform pegsRt = pegsObj.GetComponent<RectTransform>();
+            pegsRt.anchorMin = new Vector2(0.5f, 0.5f);
+            pegsRt.anchorMax = new Vector2(0.5f, 0.5f);
+            pegsRt.pivot = new Vector2(0.5f, 0.5f);
+            pegsRt.anchoredPosition = Vector2.zero;
+            pegsRt.sizeDelta = rouletteWheel.sizeDelta;
+        }
+        else
+        {
+            pegsObj = existingPegs.gameObject;
+        }
+        pegsObj.transform.SetAsLastSibling();
+
+        float pegRadius = Mathf.Max(40f, (rouletteWheel.sizeDelta.x * 0.5f) - 5f);
+        for (int i = 0; i < count; i++)
+        {
+            string pegName = $"RimPeg_{i}";
+            Transform pegTr = pegsObj.transform.Find(pegName);
+            GameObject peg;
+            if (pegTr == null)
+            {
+                peg = new GameObject(pegName, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                peg.transform.SetParent(pegsObj.transform, false);
+            }
+            else
+            {
+                peg = pegTr.gameObject;
+            }
+
+            peg.SetActive(true);
+            RectTransform pegRt = peg.GetComponent<RectTransform>();
+            pegRt.anchorMin = new Vector2(0.5f, 0.5f);
+            pegRt.anchorMax = new Vector2(0.5f, 0.5f);
+            pegRt.pivot = new Vector2(0.5f, 0.5f);
+            float pegAngleDeg = 90f + (angleStep * 0.5f) - (i * angleStep);
+            float pegAngleRad = pegAngleDeg * Mathf.Deg2Rad;
+            pegRt.anchoredPosition = new Vector2(Mathf.Cos(pegAngleRad), Mathf.Sin(pegAngleRad)) * pegRadius;
+            pegRt.sizeDelta = new Vector2(8f, 8f);
+            pegRt.localRotation = Quaternion.identity;
+
+            Image pegImg = peg.GetComponent<Image>();
+            if (circleSprite != null) pegImg.sprite = circleSprite;
+            pegImg.color = new Color(1f, 0.88f, 0.30f, 1f);
+            pegImg.raycastTarget = false;
+        }
+
+        for (int i = count; i < 16; i++)
+        {
+            Transform extraPeg = pegsObj.transform.Find($"RimPeg_{i}");
+            if (extraPeg != null) extraPeg.gameObject.SetActive(false);
+        }
     }
 
     private void EnsurePointerIndicatorExists()
     {
         if (rouletteWheel == null || rouletteWheel.parent == null) return;
 
-        Transform existingPointer = rouletteWheel.parent.Find("RoulettePointer");
-        if (existingPointer != null) return;
+        if (roulettePointer == null)
+        {
+            Transform existingPointer = rouletteWheel.parent.Find("RoulettePointer");
+            if (existingPointer != null)
+            {
+                roulettePointer = existingPointer.GetComponent<RectTransform>();
+            }
+        }
 
-        GameObject pointerObj = new GameObject("RoulettePointer", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
-        pointerObj.transform.SetParent(rouletteWheel.parent, false);
+        if (roulettePointer == null)
+        {
+            GameObject pointerObj = new GameObject("RoulettePointer", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+            pointerObj.transform.SetParent(rouletteWheel.parent, false);
+            roulettePointer = pointerObj.GetComponent<RectTransform>();
 
-        RectTransform rt = pointerObj.GetComponent<RectTransform>();
-        rt.anchorMin = rouletteWheel.anchorMin;
-        rt.anchorMax = rouletteWheel.anchorMax;
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = rouletteWheel.anchoredPosition + new Vector2(0f, (rouletteWheel.sizeDelta.y * 0.5f) + 16f);
-        rt.sizeDelta = new Vector2(60f, 40f);
+            TextMeshProUGUI tmp = pointerObj.GetComponent<TextMeshProUGUI>();
+            tmp.text = "▼";
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.fontSize = 30f;
+            tmp.color = new Color(1f, 0.85f, 0.2f, 1f);
+            tmp.outlineWidth = 0.28f;
+            tmp.outlineColor = Color.black;
+            tmp.raycastTarget = false;
+        }
 
-        TextMeshProUGUI tmp = pointerObj.GetComponent<TextMeshProUGUI>();
-        tmp.text = "▼";
-        tmp.alignment = TextAlignmentOptions.Center;
-        tmp.fontSize = 28f;
-        tmp.color = new Color(1f, 0.85f, 0.2f, 1f);
-        tmp.outlineWidth = 0.25f;
-        tmp.outlineColor = Color.black;
-        tmp.raycastTarget = false;
+        // Remache / eje superior sobre el que bascula la lengüeta del puntero
+        if (roulettePointer.Find("PointerHingePin") == null)
+        {
+            GameObject pinObj = new GameObject("PointerHingePin", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            pinObj.transform.SetParent(roulettePointer, false);
+            RectTransform pinRt = pinObj.GetComponent<RectTransform>();
+            pinRt.anchorMin = new Vector2(0.5f, 0.85f);
+            pinRt.anchorMax = new Vector2(0.5f, 0.85f);
+            pinRt.pivot = new Vector2(0.5f, 0.5f);
+            pinRt.anchoredPosition = Vector2.zero;
+            pinRt.sizeDelta = new Vector2(8f, 8f);
+
+            Image pinImg = pinObj.GetComponent<Image>();
+            if (rouletteWheel.TryGetComponent(out Image wheelImg) && wheelImg.sprite != null)
+            {
+                pinImg.sprite = wheelImg.sprite;
+            }
+            pinImg.color = new Color(0.95f, 0.78f, 0.22f, 1f);
+            pinImg.raycastTarget = false;
+        }
+
+        SyncPointerPosition();
+    }
+
+    public void SyncPointerPosition()
+    {
+        if (rouletteWheel == null || rouletteWheel.parent == null) return;
+        if (roulettePointer == null)
+        {
+            Transform existingPointer = rouletteWheel.parent.Find("RoulettePointer");
+            if (existingPointer != null) roulettePointer = existingPointer.GetComponent<RectTransform>();
+        }
+        if (roulettePointer == null) return;
+
+        roulettePointer.anchorMin = rouletteWheel.anchorMin;
+        roulettePointer.anchorMax = rouletteWheel.anchorMax;
+        // Pivot arriba para que bascule como una lengüeta real de ruleta al chocar la punta inferior
+        roulettePointer.pivot = new Vector2(0.5f, 0.85f);
+        roulettePointer.sizeDelta = new Vector2(56f, 44f);
+
+        pointerBaseAnchoredPos = rouletteWheel.anchoredPosition + new Vector2(0f, (rouletteWheel.sizeDelta.y * 0.5f) + 20f);
+        if (!isSpinning)
+        {
+            roulettePointer.anchoredPosition = pointerBaseAnchoredPos;
+            roulettePointer.localRotation = Quaternion.identity;
+            roulettePointer.localScale = Vector3.one;
+        }
+        roulettePointer.SetAsLastSibling();
     }
 
     // Si el mazo de prueba solo tiene los 2 ataques iniciales, añade las habilidades del GDD desde Resources/Abilities (o las crea si no existen)
@@ -432,6 +548,15 @@ public class RouletteManager : MonoBehaviour
     private IEnumerator SpinCoroutine(int winningIndex, int activeCount)
     {
         isSpinning = true;
+        EnsurePointerIndicatorExists();
+        SyncPointerPosition();
+        if (roulettePointer != null)
+        {
+            roulettePointer.anchoredPosition = pointerBaseAnchoredPos;
+            roulettePointer.localRotation = Quaternion.identity;
+            roulettePointer.localScale = Vector3.one;
+            roulettePointer.SetAsLastSibling();
+        }
 
         float angleStep = 360f / Mathf.Max(1, activeCount);
         // Para que el segmento winningIndex (situado en 90 - winningIndex*angleStep) quede arriba en 90 grados,
@@ -443,10 +568,17 @@ public class RouletteManager : MonoBehaviour
         float deltaToTarget = Mathf.Repeat(startZ - targetAngleNormalized, 360f);
         float totalClockwiseRotation = (fullSpins * 360f) + deltaToTarget;
 
+        // Estado físico de la lengüeta (RoulettePointer) para el efecto de rebote tic-tic-tic
+        float pointerAngle = 0f;
+        float pointerVelocity = 0f;
+        float pointerScalePunch = 0f;
+        int lastPegIndex = Mathf.FloorToInt(((-startZ) + (angleStep * 0.5f)) / angleStep);
+
         float timeElapsed = 0f;
         while (timeElapsed < spinDuration)
         {
-            timeElapsed += Time.deltaTime;
+            float dt = Time.deltaTime;
+            timeElapsed += dt;
             float t = Mathf.Clamp01(timeElapsed / spinDuration);
             // Ease-out cúbico para frenado realista de ruleta de casino
             float eased = 1f - Mathf.Pow(1f - t, 3f);
@@ -456,6 +588,53 @@ public class RouletteManager : MonoBehaviour
             {
                 rouletteWheel.localEulerAngles = new Vector3(0f, 0f, currentZ);
             }
+
+            if (roulettePointer != null)
+            {
+                float unwrappedClockwise = -currentZ;
+                float normalizedPegPos = (unwrappedClockwise + (angleStep * 0.5f)) / angleStep;
+                int currentPegIndex = Mathf.FloorToInt(normalizedPegPos);
+                float pegPhase = normalizedPegPos - currentPegIndex;
+
+                // Empuje progresivo cuando la clavija del borde roza la punta inferior de la flecha
+                float contactAngle = 0f;
+                if (pegPhase > 0.76f)
+                {
+                    float contactT = (pegPhase - 0.76f) / 0.24f;
+                    contactAngle = Mathf.SmoothStep(0f, 34f, contactT);
+                }
+
+                // Rebote / chasquido cada vez que una división de segmento supera el puntero
+                if (currentPegIndex > lastPegIndex)
+                {
+                    lastPegIndex = currentPegIndex;
+                    float speedFactor = Mathf.Clamp01(1f - (t * 0.45f));
+                    pointerAngle = Mathf.Max(pointerAngle, Mathf.Lerp(26f, 38f, speedFactor));
+                    pointerVelocity = -Mathf.Lerp(240f, 420f, speedFactor);
+                    pointerScalePunch = Mathf.Lerp(0.08f, 0.16f, speedFactor);
+                }
+
+                // Muelle amortiguado que devuelve la lengüeta a su posición vertical
+                const float stiffness = 680f;
+                const float damping = 24f;
+                float accel = (-stiffness * pointerAngle) - (damping * pointerVelocity);
+                pointerVelocity += accel * dt;
+                pointerAngle += pointerVelocity * dt;
+
+                if (contactAngle > pointerAngle)
+                {
+                    pointerAngle = contactAngle;
+                    if (pointerVelocity < 0f) pointerVelocity = 0f;
+                }
+
+                pointerAngle = Mathf.Clamp(pointerAngle, -16f, 44f);
+                pointerScalePunch = Mathf.MoveTowards(pointerScalePunch, 0f, dt * 1.4f);
+
+                roulettePointer.localEulerAngles = new Vector3(0f, 0f, pointerAngle);
+                roulettePointer.anchoredPosition = pointerBaseAnchoredPos + new Vector2(0f, Mathf.Abs(pointerAngle) * 0.1f);
+                roulettePointer.localScale = Vector3.one * (1f + pointerScalePunch);
+            }
+
             yield return null; 
         }
 
@@ -465,6 +644,67 @@ public class RouletteManager : MonoBehaviour
         }
 
         AudioManager.Instance?.PlayRouletteStop();
+
+        // Al acabar de girar la ruleta, asentamos el RoulettePointer y devolvemos suavemente
+        // las imágenes de cada slice a su rotación original vertical (0°) para que no queden giradas
+        float[] sliceStartWorldZ = new float[activeCount];
+        bool anySliceNeedsReset = false;
+        for (int i = 0; i < activeCount; i++)
+        {
+            if (rouletteSlices[i] != null)
+            {
+                sliceStartWorldZ[i] = rouletteSlices[i].GetIconWorldZ();
+                if (Mathf.Abs(Mathf.DeltaAngle(sliceStartWorldZ[i], 0f)) > 0.5f)
+                {
+                    anySliceNeedsReset = true;
+                }
+            }
+        }
+
+        float settleDuration = 0.22f;
+        float settleElapsed = 0f;
+        float settleStartPointerAngle = pointerAngle;
+        if (anySliceNeedsReset || Mathf.Abs(settleStartPointerAngle) > 0.5f)
+        {
+            while (settleElapsed < settleDuration)
+            {
+                float dt = Time.deltaTime;
+                settleElapsed += dt;
+                float u = Mathf.Clamp01(settleElapsed / settleDuration);
+                float smoothU = 1f - Mathf.Pow(1f - u, 3f);
+
+                for (int i = 0; i < activeCount; i++)
+                {
+                    if (rouletteSlices[i] == null) continue;
+                    float deltaZ = Mathf.DeltaAngle(sliceStartWorldZ[i], 0f);
+                    rouletteSlices[i].SetIconWorldZ(sliceStartWorldZ[i] + (deltaZ * smoothU));
+                }
+
+                if (roulettePointer != null)
+                {
+                    const float stiffness = 760f;
+                    const float damping = 28f;
+                    float accel = (-stiffness * pointerAngle) - (damping * pointerVelocity);
+                    pointerVelocity += accel * dt;
+                    pointerAngle += pointerVelocity * dt;
+                    pointerScalePunch = Mathf.MoveTowards(pointerScalePunch, 0f, dt * 1.8f);
+
+                    roulettePointer.localEulerAngles = new Vector3(0f, 0f, pointerAngle);
+                    roulettePointer.anchoredPosition = pointerBaseAnchoredPos + new Vector2(0f, Mathf.Abs(pointerAngle) * 0.1f);
+                    roulettePointer.localScale = Vector3.one * (1f + pointerScalePunch);
+                }
+
+                yield return null;
+            }
+        }
+
+        ResetAllSlicesToUpright(activeCount);
+        if (roulettePointer != null)
+        {
+            roulettePointer.localRotation = Quaternion.identity;
+            roulettePointer.anchoredPosition = pointerBaseAnchoredPos;
+            roulettePointer.localScale = Vector3.one;
+        }
 
         for (int i = 0; i < playableSlots.Count; i++)
         {
@@ -489,6 +729,30 @@ public class RouletteManager : MonoBehaviour
             {
                 EnableRouletteButton(true);
             }
+        }
+    }
+
+    public void ResetAllSlicesToUpright(int count = -1)
+    {
+        int limit = count < 0 ? rouletteSlices.Count : Mathf.Min(count, rouletteSlices.Count);
+        for (int i = 0; i < limit; i++)
+        {
+            if (rouletteSlices[i] != null)
+            {
+                rouletteSlices[i].ResetToUprightRotation();
+            }
+        }
+    }
+
+    private void OnDisable()
+    {
+        isSpinning = false;
+        ResetAllSlicesToUpright();
+        if (roulettePointer != null)
+        {
+            roulettePointer.localRotation = Quaternion.identity;
+            roulettePointer.anchoredPosition = pointerBaseAnchoredPos;
+            roulettePointer.localScale = Vector3.one;
         }
     }
 }

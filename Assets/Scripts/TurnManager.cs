@@ -101,6 +101,7 @@ public class TurnManager : MonoBehaviour
         {
             rouletteManager.rouletteWheel.anchoredPosition = new Vector2(0f, 235f);
             rouletteManager.rouletteWheel.sizeDelta = new Vector2(210f, 210f);
+            rouletteManager.SyncPointerPosition();
         }
 
         // 2. Ranura de Habilidad Activa justo debajo de la Ruleta (centro de la pantalla, bien visible)

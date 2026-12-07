@@ -67,6 +67,34 @@ public class RouletteSlice : MonoBehaviour
         }
     }
 
+    public float GetIconWorldZ()
+    {
+        if (sliceIcon != null && sliceIcon.transform != transform)
+        {
+            return sliceIcon.transform.eulerAngles.z;
+        }
+        return transform.eulerAngles.z;
+    }
+
+    public void SetIconWorldZ(float worldZ)
+    {
+        Quaternion targetRot = Quaternion.Euler(0f, 0f, worldZ);
+        transform.rotation = targetRot;
+        if (sliceIcon != null && sliceIcon.transform != transform)
+        {
+            sliceIcon.transform.rotation = targetRot;
+        }
+        if (sliceLabel != null)
+        {
+            sliceLabel.transform.rotation = Quaternion.identity;
+        }
+    }
+
+    public void ResetToUprightRotation()
+    {
+        SetIconWorldZ(0f);
+    }
+
     private void EnsureLabelExists()
     {
         if (sliceLabel != null) return;
