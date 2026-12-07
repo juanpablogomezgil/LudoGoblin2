@@ -10,6 +10,10 @@ public class HealthBarUI : MonoBehaviour
     [SerializeField] private Slider healthSlider;
     [SerializeField] private TextMeshProUGUI healthText;
     [SerializeField] private TextMeshProUGUI statusText;
+    [SerializeField] private TextMeshProUGUI nameText;
+    [SerializeField] private StatusEffectHUD statusEffectHUD;
+
+    private EnemyController linkedEnemy;
 
     private void OnEnable()
     {
@@ -22,8 +26,46 @@ public class HealthBarUI : MonoBehaviour
 
     private void Start()
     {
+        EnsureEnemyNameTextExists();
         AlignHealthTextWithSlider();
+        EnsureStatusHUDExists();
         UpdateUI();
+    }
+
+    private void EnsureStatusHUDExists()
+    {
+        if (statusEffectHUD == null)
+        {
+            statusEffectHUD = GetComponent<StatusEffectHUD>();
+            if (statusEffectHUD == null)
+            {
+                statusEffectHUD = gameObject.AddComponent<StatusEffectHUD>();
+            }
+        }
+
+        RectTransform sliderRt = healthSlider != null ? healthSlider.GetComponent<RectTransform>() : null;
+        statusEffectHUD.ConfigureContainerUnder(sliderRt);
+    }
+
+    private void EnsureEnemyNameTextExists()
+    {
+        if (healthSystem == null) return;
+        if (linkedEnemy == null)
+        {
+            linkedEnemy = healthSystem.GetComponent<EnemyController>();
+        }
+        if (linkedEnemy == null) return;
+
+        if (nameText == null)
+        {
+            GameObject nameObj = new GameObject("EnemyNameText", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+            nameObj.transform.SetParent(transform, false);
+            nameText = nameObj.GetComponent<TextMeshProUGUI>();
+            if (healthText != null && healthText.font != null)
+            {
+                nameText.font = healthText.font;
+            }
+        }
     }
 
     private void AlignHealthTextWithSlider()
@@ -46,6 +88,26 @@ public class HealthBarUI : MonoBehaviour
             healthText.outlineWidth = 0.25f;
             healthText.outlineColor = Color.black;
         }
+
+        if (healthSlider != null && nameText != null)
+        {
+            RectTransform sliderRt = healthSlider.GetComponent<RectTransform>();
+            RectTransform nameRt = nameText.GetComponent<RectTransform>();
+            if (sliderRt != null && nameRt != null)
+            {
+                nameRt.anchorMin = sliderRt.anchorMin;
+                nameRt.anchorMax = sliderRt.anchorMax;
+                nameRt.pivot = new Vector2(0.5f, 0.5f);
+                nameRt.anchoredPosition = sliderRt.anchoredPosition + new Vector2(0f, 36f);
+                nameRt.sizeDelta = new Vector2(420f, 44f);
+            }
+            nameText.alignment = TextAlignmentOptions.Center;
+            nameText.fontSize = 24f;
+            nameText.color = Color.white;
+            nameText.outlineWidth = 0.25f;
+            nameText.outlineColor = Color.black;
+            nameText.raycastTarget = false;
+        }
     }
 
     private void OnDisable()
@@ -64,6 +126,7 @@ public class HealthBarUI : MonoBehaviour
         }
 
         healthSystem = newHealthSystem;
+        linkedEnemy = healthSystem != null ? healthSystem.GetComponent<EnemyController>() : null;
 
         if (healthSystem != null && isActiveAndEnabled)
         {
@@ -75,6 +138,8 @@ public class HealthBarUI : MonoBehaviour
     private void UpdateUI()
     {
         if (healthSystem == null) return;
+
+        UpdateEnemyNameUI();
 
         if (healthSlider != null)
         {
@@ -92,7 +157,7 @@ public class HealthBarUI : MonoBehaviour
                 baseHp += $" <color=#66CCFF>[Esc:{healthSystem.CurrentShield}]</color>";
             }
 
-            if (statusText == null && !string.IsNullOrEmpty(statusSummary))
+            if (statusText == null && statusEffectHUD == null && !string.IsNullOrEmpty(statusSummary))
             {
                 healthText.text = $"{baseHp} {statusSummary}";
             }
@@ -105,6 +170,35 @@ public class HealthBarUI : MonoBehaviour
         if (statusText != null)
         {
             statusText.text = statusSummary;
+        }
+
+        if (statusEffectHUD != null)
+        {
+            statusEffectHUD.RefreshStatusEffects(healthSystem.ActiveEffects);
+        }
+    }
+
+    public void UpdateEnemyNameUI()
+    {
+        if (healthSystem == null) return;
+        if (linkedEnemy == null)
+        {
+            linkedEnemy = healthSystem.GetComponent<EnemyController>();
+        }
+        if (linkedEnemy == null) return;
+
+        if (nameText == null)
+        {
+            EnsureEnemyNameTextExists();
+            AlignHealthTextWithSlider();
+        }
+
+        if (nameText != null)
+        {
+            bool isBoss = linkedEnemy.enemyType == EnemyType.Boss;
+            nameText.text = isBoss
+                ? $"<color=#FF6666><b>[JEFE] {linkedEnemy.enemyName}</b></color>"
+                : $"<color=#FFD700><b>{linkedEnemy.enemyName}</b></color>";
         }
     }
 

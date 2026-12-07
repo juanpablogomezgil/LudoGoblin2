@@ -17,12 +17,28 @@ public class DiceManager : MonoBehaviour
 
         AudioManager.Instance?.PlayDiceRoll();
 
-        for (int i = 0; i < defaultDiceAmount; i++)
+        int bonusDice = RelicManager.Instance != null ? RelicManager.Instance.GetBonusDicePool() : 0;
+        int totalToRoll = Mathf.Max(1, defaultDiceAmount + bonusDice);
+
+        for (int i = 0; i < totalToRoll; i++)
         {
             SpawnDice(6); // Lanzamos un d6 estándar
         }
         
-        Debug.Log($"Dadopool generado: {defaultDiceAmount} dados lanzados.");
+        Debug.Log($"Dadopool generado: {totalToRoll} dados lanzados (Base: {defaultDiceAmount}, Reliquias: +{bonusDice}).");
+    }
+
+    public int GetUnusedDiceCount()
+    {
+        int count = 0;
+        foreach (GameObject dice in activeDice)
+        {
+            if (dice != null && dice.activeInHierarchy)
+            {
+                count++;
+            }
+        }
+        return count;
     }
 
     public DiceDraggable SpawnDice(int sides, SpecialDiceBonusType bonus = SpecialDiceBonusType.None, string labelPrefix = "")
@@ -43,6 +59,23 @@ public class DiceManager : MonoBehaviour
         if (newDice.TryGetComponent(out DiceDraggable draggable))
         {
             draggable.SetupDice(fixedValue, bonus, labelPrefix);
+            return draggable;
+        }
+
+        return null;
+    }
+
+    public DiceDraggable SpawnConsumableDice(ConsumableDiceSO diceSO)
+    {
+        if (diceSO == null || dicePrefab == null || diceSpawnArea == null) return null;
+
+        int rolledValue = diceSO.RollValue();
+        GameObject newDice = Instantiate(dicePrefab, diceSpawnArea);
+        activeDice.Add(newDice);
+
+        if (newDice.TryGetComponent(out DiceDraggable draggable))
+        {
+            draggable.SetupConsumableDice(rolledValue, diceSO);
             return draggable;
         }
 

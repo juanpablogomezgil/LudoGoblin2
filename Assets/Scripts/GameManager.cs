@@ -7,27 +7,34 @@ using UnityEngine.SceneManagement;
 [Serializable]
 public class ConsumableDiceEntry
 {
-    public string id;
-    public string displayName;
-    public string description;
-    public int sides; // 0 = valor fijo
-    public int fixedValue;
-    public SpecialDiceBonusType bonusType;
-    public int price;
+    public ConsumableDiceSO diceData;
     public int count;
+
+    public string Id => diceData != null ? diceData.GetId() : "";
+    public string DisplayName => diceData != null ? diceData.diceName : "Dado Especial";
+    public string Description => diceData != null ? diceData.description : "";
+    public int Price => diceData != null ? diceData.price : 0;
+    public SpecialDiceBonusType BonusType => diceData != null ? diceData.actionType : SpecialDiceBonusType.None;
+    public Sprite Icon => diceData != null ? diceData.icon : null;
 }
 
 [Serializable]
 public class LudoGoblinSaveData
 {
     public int currentRoom = 1;
-    public int maxRooms = 4; // Salas 1-3 esbirros/chamán, Sala 4 Rey Goblin Brujo
+    public int maxRooms = 6; // Salas 1-5 esbirros normales, Sala 6 Jefe (Tras 5 combates)
+    public int combatsCompleted = 0;
+    public string currentEnemyName = "";
     public int playerCurrentHealth = 100;
     public int playerMaxHealth = 100;
     public int gold = 30;
-    public int rouletteSegmentCount = 8;
+    public int rouletteSegmentCount = 4;
+    public bool hasPendingAbilityReward = false;
+    public List<string> ownedAbilityNames = new List<string>();
+    public List<int> equippedInventoryIndices = new List<int>();
     public List<string> equippedAbilityNames = new List<string>();
     public List<int> consumableCounts = new List<int>();
+    public List<string> activeRelicIds = new List<string>();
 }
 
 public class GameManager : MonoBehaviour
@@ -40,15 +47,25 @@ public class GameManager : MonoBehaviour
 
     [Header("Estado de la Run (Roguelike)")]
     public int currentRoom = 1;
-    public int maxRooms = 4;
+    public int maxRooms = 6;
+    public int combatsCompleted = 0;
+    public int normalCombatsBeforeBoss = 5;
     public int playerCurrentHealth = 100;
     public int playerMaxHealth = 100;
     public int gold = 30;
-    [Range(4, 10)] public int rouletteSegmentCount = 8;
+    [Range(4, 10)] public int rouletteSegmentCount = 4;
+    public bool hasPendingAbilityReward = false;
 
-    [Header("Catálogo y Build de Habilidades")]
+    [Header("Catálogo, Inventario y Ruleta (Estilo Slay the Spire)")]
     public List<AbilitySO> allAbilitiesCatalog = new List<AbilitySO>();
+    public List<AbilitySO> ownedAbilities = new List<AbilitySO>();
+    public List<int> equippedInventoryIndices = new List<int>();
     public List<AbilitySO> equippedRouletteAbilities = new List<AbilitySO>();
+    public List<AbilitySO> currentRewardChoices = new List<AbilitySO>();
+
+    [Header("Pool de Enemigos (ScriptableObjects)")]
+    public List<EnemySO> allEnemiesCatalog = new List<EnemySO>();
+    public EnemySO currentEncounterEnemy;
 
     [Header("Inventario de Dados Consumibles (GDD)")]
     public List<ConsumableDiceEntry> consumableDiceCatalog = new List<ConsumableDiceEntry>();
@@ -87,75 +104,7 @@ public class GameManager : MonoBehaviour
     {
         if (consumableDiceCatalog.Count == 0)
         {
-            consumableDiceCatalog = new List<ConsumableDiceEntry>
-            {
-                new ConsumableDiceEntry
-                {
-                    id = "iron_basic",
-                    displayName = "Dado de Hierro",
-                    description = "Genera 1d6 y otorga el valor salido como Armadura al usarse.",
-                    sides = 6,
-                    fixedValue = 0,
-                    bonusType = SpecialDiceBonusType.IronArmor,
-                    price = 15,
-                    count = 1
-                },
-                new ConsumableDiceEntry
-                {
-                    id = "iron_master",
-                    displayName = "Dado Hierro Maestro",
-                    description = "Genera 1d20 y otorga el valor salido como Armadura al usarse.",
-                    sides = 20,
-                    fixedValue = 0,
-                    bonusType = SpecialDiceBonusType.IronArmor,
-                    price = 35,
-                    count = 0
-                },
-                new ConsumableDiceEntry
-                {
-                    id = "heal_basic",
-                    displayName = "Dado Curación Básico",
-                    description = "Genera un dado de valor 1 que cura al jugador al usarse.",
-                    sides = 0,
-                    fixedValue = 1,
-                    bonusType = SpecialDiceBonusType.HealBasic,
-                    price = 12,
-                    count = 1
-                },
-                new ConsumableDiceEntry
-                {
-                    id = "heal_superior",
-                    displayName = "Dado Curación Superior",
-                    description = "Genera 1d12, cura el valor salido y elimina efectos negativos.",
-                    sides = 12,
-                    fixedValue = 0,
-                    bonusType = SpecialDiceBonusType.HealSuperiorCleanse,
-                    price = 30,
-                    count = 0
-                },
-                new ConsumableDiceEntry
-                {
-                    id = "poison_basic",
-                    displayName = "Dado Veneno Básico",
-                    description = "Genera un dado de valor 3 que envenena al enemigo al usarse.",
-                    sides = 0,
-                    fixedValue = 3,
-                    bonusType = SpecialDiceBonusType.PoisonEnemy,
-                    price = 15,
-                    count = 1
-                },
-                new ConsumableDiceEntry
-                {
-                    id = "poison_superior",
-                    displayName = "Dado Veneno Superior",
-                    description = "Genera 1d12 y envenena al enemigo con el valor que ha salido.",
-                    sides = 12,
-                    fixedValue = 0,
-                    bonusType = SpecialDiceBonusType.PoisonEnemy,
-                    price = 32,
-                    count = 0
-                }
-            };
+            BuildDefaultConsumableCatalog();
         }
 
         if (allAbilitiesCatalog.Count == 0)
@@ -163,7 +112,215 @@ public class GameManager : MonoBehaviour
             BuildDefaultAbilityCatalog();
         }
 
+        if (allEnemiesCatalog.Count == 0)
+        {
+            BuildDefaultEnemyCatalog();
+        }
+
         SyncEquippedRouletteSize();
+    }
+
+    private void BuildDefaultConsumableCatalog()
+    {
+        consumableDiceCatalog.Clear();
+        List<ConsumableDiceSO> loadedDice = new List<ConsumableDiceSO>();
+
+#if UNITY_EDITOR
+        string[] editorGuids = UnityEditor.AssetDatabase.FindAssets("t:ConsumableDiceSO", new[] { "Assets/Scripts/ConsumableDice" });
+        foreach (string guid in editorGuids)
+        {
+            string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+            ConsumableDiceSO diceSO = UnityEditor.AssetDatabase.LoadAssetAtPath<ConsumableDiceSO>(path);
+            if (diceSO != null && !loadedDice.Contains(diceSO))
+            {
+                loadedDice.Add(diceSO);
+            }
+        }
+#endif
+
+        ConsumableDiceSO[] resourceDice = Resources.LoadAll<ConsumableDiceSO>("ConsumableDice");
+        if (resourceDice != null && resourceDice.Length > 0)
+        {
+            foreach (ConsumableDiceSO diceSO in resourceDice)
+            {
+                if (diceSO != null && !loadedDice.Exists(x => x.GetId() == diceSO.GetId()))
+                {
+                    loadedDice.Add(diceSO);
+                }
+            }
+        }
+
+        EnsureConsumableInList(loadedDice, "iron_basic", "Dado de Hierro",
+            "Genera 1d6 y otorga el valor salido como Armadura al usarse.",
+            false, 6, 0, SpecialDiceBonusType.IronArmor, true, 0, 15, 1);
+
+        EnsureConsumableInList(loadedDice, "iron_master", "Dado Hierro Maestro",
+            "Genera 1d20 y otorga el valor salido como Armadura al usarse.",
+            false, 20, 0, SpecialDiceBonusType.IronArmor, true, 0, 35, 0);
+
+        EnsureConsumableInList(loadedDice, "heal_basic", "Dado Curación Básico",
+            "Genera un dado de valor 1 que cura al jugador al usarse.",
+            true, 6, 1, SpecialDiceBonusType.HealBasic, true, 0, 12, 1);
+
+        EnsureConsumableInList(loadedDice, "heal_superior", "Dado Curación Superior",
+            "Genera 1d12, cura el valor salido y elimina efectos negativos.",
+            false, 12, 0, SpecialDiceBonusType.HealSuperiorCleanse, true, 0, 30, 0);
+
+        EnsureConsumableInList(loadedDice, "poison_basic", "Dado Veneno Básico",
+            "Genera un dado de valor 3 que envenena al enemigo al usarse.",
+            true, 6, 3, SpecialDiceBonusType.PoisonEnemy, true, 0, 15, 1);
+
+        EnsureConsumableInList(loadedDice, "poison_superior", "Dado Veneno Superior",
+            "Genera 1d12 y envenena al enemigo con el valor que ha salido.",
+            false, 12, 0, SpecialDiceBonusType.PoisonEnemy, true, 0, 32, 0);
+
+        foreach (ConsumableDiceSO diceSO in loadedDice)
+        {
+            consumableDiceCatalog.Add(new ConsumableDiceEntry
+            {
+                diceData = diceSO,
+                count = diceSO.startingCount
+            });
+        }
+    }
+
+    private void EnsureConsumableInList(
+        List<ConsumableDiceSO> list, string id, string diceName, string desc,
+        bool isFixed, int sides, int fixedVal, SpecialDiceBonusType actionType,
+        bool useDiceValAsAmount, int actionAmt, int price, int startingCount)
+    {
+        if (list.Exists(d => d != null && (d.GetId() == id || d.diceName == diceName)))
+        {
+            return;
+        }
+
+        ConsumableDiceSO diceSO = ScriptableObject.CreateInstance<ConsumableDiceSO>();
+        diceSO.name = id;
+        diceSO.id = id;
+        diceSO.diceName = diceName;
+        diceSO.description = desc;
+        diceSO.isFixedValue = isFixed;
+        diceSO.diceSides = sides;
+        diceSO.fixedValue = fixedVal;
+        diceSO.actionType = actionType;
+        diceSO.useDiceValueAsActionAmount = useDiceValAsAmount;
+        diceSO.actionAmount = actionAmt;
+        diceSO.price = price;
+        diceSO.startingCount = startingCount;
+        list.Add(diceSO);
+    }
+
+    private void BuildDefaultEnemyCatalog()
+    {
+        allEnemiesCatalog.Clear();
+
+#if UNITY_EDITOR
+        string[] editorGuids = UnityEditor.AssetDatabase.FindAssets("t:EnemySO", new[] { "Assets/Scripts/Enemies" });
+        foreach (string guid in editorGuids)
+        {
+            string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+            EnemySO editorEnemy = UnityEditor.AssetDatabase.LoadAssetAtPath<EnemySO>(path);
+            if (editorEnemy != null && !allEnemiesCatalog.Contains(editorEnemy))
+            {
+                allEnemiesCatalog.Add(editorEnemy);
+            }
+        }
+#endif
+
+        EnemySO[] resourceEnemies = Resources.LoadAll<EnemySO>("Enemies");
+        if (resourceEnemies != null && resourceEnemies.Length > 0)
+        {
+            foreach (EnemySO enemy in resourceEnemies)
+            {
+                if (enemy != null && !allEnemiesCatalog.Exists(e => e.enemyName == enemy.enemyName || e.name == enemy.name))
+                {
+                    allEnemiesCatalog.Add(enemy);
+                }
+            }
+        }
+
+        // Respaldo en runtime si todavía no existen assets en la carpeta
+        if (!allEnemiesCatalog.Exists(e => e != null && e.enemyType == EnemyType.Normal))
+        {
+            allEnemiesCatalog.Add(CreateRuntimeEnemy("Esbirro Goblin", EnemyType.Normal, 24, 0, new List<EnemyAction>
+            {
+                new EnemyAction { actionName = "Tajada de Daga", actionType = EnemyActionType.Attack, value = 6, weight = 65 },
+                new EnemyAction { actionName = "Guardia Cobarde", actionType = EnemyActionType.Defend, value = 5, weight = 25 },
+                new EnemyAction { actionName = "Dardo Sucio", actionType = EnemyActionType.Poison, value = 2, poisonStacks = 2, weight = 10 }
+            }));
+
+            allEnemiesCatalog.Add(CreateRuntimeEnemy("Guardia del Casino", EnemyType.Normal, 32, 4, new List<EnemyAction>
+            {
+                new EnemyAction { actionName = "Porrazo de Ficha", actionType = EnemyActionType.Attack, value = 8, weight = 55 },
+                new EnemyAction { actionName = "Escudo de Latón", actionType = EnemyActionType.Defend, value = 7, weight = 35 },
+                new EnemyAction { actionName = "Golpe Aturdidor", actionType = EnemyActionType.Attack, value = 5, weight = 10 }
+            }));
+
+            allEnemiesCatalog.Add(CreateRuntimeEnemy("Chamán Goblin", EnemyType.Normal, 28, 0, new List<EnemyAction>
+            {
+                new EnemyAction { actionName = "Maldición Tóxica", actionType = EnemyActionType.Poison, value = 4, poisonStacks = 4, weight = 45 },
+                new EnemyAction { actionName = "Rayo de Azar", actionType = EnemyActionType.Attack, value = 7, weight = 35 },
+                new EnemyAction { actionName = "Velo Arcano", actionType = EnemyActionType.Defend, value = 6, weight = 20 }
+            }));
+        }
+
+        if (!allEnemiesCatalog.Exists(e => e != null && e.enemyType == EnemyType.Boss))
+        {
+            allEnemiesCatalog.Add(CreateRuntimeEnemy("Rey Goblin Brujo", EnemyType.Boss, 70, 6, new List<EnemyAction>
+            {
+                new EnemyAction { actionName = "Cetro del Destino", actionType = EnemyActionType.Attack, value = 12, weight = 45 },
+                new EnemyAction { actionName = "Poción de Bancarrota", actionType = EnemyActionType.AttackAndPoison, value = 8, poisonStacks = 4, weight = 30 },
+                new EnemyAction { actionName = "Bóveda Blindada", actionType = EnemyActionType.Defend, value = 10, weight = 25 }
+            }));
+        }
+    }
+
+    private EnemySO CreateRuntimeEnemy(string name, EnemyType type, int hp, int shield, List<EnemyAction> actions)
+    {
+        EnemySO enemy = ScriptableObject.CreateInstance<EnemySO>();
+        enemy.name = name;
+        enemy.enemyName = name;
+        enemy.enemyType = type;
+        enemy.maxHealth = hp;
+        enemy.baseShield = shield;
+        enemy.moves = actions;
+        return enemy;
+    }
+
+    public bool IsBossCombat()
+    {
+        return combatsCompleted >= normalCombatsBeforeBoss;
+    }
+
+    public EnemySO SelectEncounterEnemy(bool forceReselect = false)
+    {
+        InitializeCatalogsIfNeeded();
+
+        if (!forceReselect && currentEncounterEnemy != null)
+        {
+            return currentEncounterEnemy;
+        }
+
+        bool bossEncounter = IsBossCombat();
+        EnemyType targetType = bossEncounter ? EnemyType.Boss : EnemyType.Normal;
+
+        List<EnemySO> pool = allEnemiesCatalog.FindAll(e => e != null && e.enemyType == targetType);
+        if (pool.Count == 0)
+        {
+            pool = allEnemiesCatalog.FindAll(e => e != null);
+        }
+
+        if (pool.Count == 0) return null;
+
+        if (pool.Count > 1 && currentEncounterEnemy != null)
+        {
+            List<EnemySO> filtered = pool.FindAll(e => e != currentEncounterEnemy);
+            if (filtered.Count > 0) pool = filtered;
+        }
+
+        currentEncounterEnemy = pool[UnityEngine.Random.Range(0, pool.Count)];
+        Debug.Log($"[GameManager] Enemigo seleccionado ({(bossEncounter ? "BOSS" : "Normal")} - Combates completados: {combatsCompleted}): {currentEncounterEnemy.enemyName}");
+        return currentEncounterEnemy;
     }
 
     private void BuildDefaultAbilityCatalog()
@@ -294,41 +451,199 @@ public class GameManager : MonoBehaviour
 
     public void SyncEquippedRouletteSize()
     {
-        rouletteSegmentCount = Mathf.Clamp(rouletteSegmentCount, 4, 10);
         if (allAbilitiesCatalog.Count == 0) return;
-
-        while (equippedRouletteAbilities.Count < rouletteSegmentCount)
+        if (ownedAbilities.Count == 0)
         {
-            AbilitySO nextAb = allAbilitiesCatalog[equippedRouletteAbilities.Count % allAbilitiesCatalog.Count];
-            equippedRouletteAbilities.Add(nextAb);
+            InitializeStarterInventory();
+        RelicManager.Instance?.ClearActiveRelics();
+            return;
         }
 
-        while (equippedRouletteAbilities.Count > rouletteSegmentCount)
+        int maxAllowedSegments = Mathf.Min(10, ownedAbilities.Count);
+        rouletteSegmentCount = Mathf.Clamp(rouletteSegmentCount, Mathf.Min(4, maxAllowedSegments), maxAllowedSegments);
+
+        // Limpiar índices inválidos o duplicados para garantizar que cada carta/habilidad es única en la ruleta
+        HashSet<int> used = new HashSet<int>();
+        for (int i = equippedInventoryIndices.Count - 1; i >= 0; i--)
         {
-            equippedRouletteAbilities.RemoveAt(equippedRouletteAbilities.Count - 1);
+            int idx = equippedInventoryIndices[i];
+            if (idx < 0 || idx >= ownedAbilities.Count || ownedAbilities[idx] == null || !used.Add(idx))
+            {
+                equippedInventoryIndices.RemoveAt(i);
+            }
         }
+
+        while (equippedInventoryIndices.Count < rouletteSegmentCount)
+        {
+            int freeIdx = -1;
+            for (int i = 0; i < ownedAbilities.Count; i++)
+            {
+                if (!used.Contains(i) && ownedAbilities[i] != null)
+                {
+                    freeIdx = i;
+                    break;
+                }
+            }
+            if (freeIdx < 0) break;
+            equippedInventoryIndices.Add(freeIdx);
+            used.Add(freeIdx);
+        }
+
+        while (equippedInventoryIndices.Count > rouletteSegmentCount)
+        {
+            equippedInventoryIndices.RemoveAt(equippedInventoryIndices.Count - 1);
+        }
+
+        equippedRouletteAbilities.Clear();
+        foreach (int idx in equippedInventoryIndices)
+        {
+            equippedRouletteAbilities.Add(ownedAbilities[idx]);
+        }
+    }
+
+    public void InitializeStarterInventory()
+    {
+        ownedAbilities.Clear();
+        equippedInventoryIndices.Clear();
+        equippedRouletteAbilities.Clear();
+
+        AbilitySO baseAttack = allAbilitiesCatalog.Find(a => a != null &&
+            (a.abilityName.Contains("Ataque Base") || a.name.Contains("BaseAttack")));
+        if (baseAttack == null && allAbilitiesCatalog.Count > 0) baseAttack = allAbilitiesCatalog[0];
+
+        AbilitySO shieldAbility = allAbilitiesCatalog.Find(a => a != null &&
+            (a.abilityName.Contains("Escudo") || a.name.Contains("Escudo")));
+        if (shieldAbility == null && allAbilitiesCatalog.Count > 0) shieldAbility = allAbilitiesCatalog[0];
+
+        // El jugador empieza con 4 segmentos: 3 de ataque básico y 1 de escudo
+        for (int i = 0; i < 3; i++)
+        {
+            if (baseAttack != null) ownedAbilities.Add(baseAttack);
+        }
+        if (shieldAbility != null) ownedAbilities.Add(shieldAbility);
+
+        rouletteSegmentCount = 4;
+        for (int i = 0; i < ownedAbilities.Count; i++)
+        {
+            equippedInventoryIndices.Add(i);
+        }
+
+        SyncEquippedRouletteSize();
+    }
+
+    public List<int> GetUnequippedInventoryIndices()
+    {
+        HashSet<int> equippedSet = new HashSet<int>(equippedInventoryIndices);
+        List<int> unequipped = new List<int>();
+        for (int i = 0; i < ownedAbilities.Count; i++)
+        {
+            if (!equippedSet.Contains(i) && ownedAbilities[i] != null)
+            {
+                unequipped.Add(i);
+            }
+        }
+        return unequipped;
+    }
+
+    public bool SwapSegmentWithNextUnequipped(int segmentIndex)
+    {
+        if (segmentIndex < 0 || segmentIndex >= equippedInventoryIndices.Count) return false;
+        List<int> unequipped = GetUnequippedInventoryIndices();
+        if (unequipped.Count == 0) return false;
+
+        int currentInvIdx = equippedInventoryIndices[segmentIndex];
+        int chosenInvIdx = unequipped[0];
+        foreach (int candidate in unequipped)
+        {
+            if (candidate > currentInvIdx)
+            {
+                chosenInvIdx = candidate;
+                break;
+            }
+        }
+
+        equippedInventoryIndices[segmentIndex] = chosenInvIdx;
+        SyncEquippedRouletteSize();
+        return true;
+    }
+
+    public void GenerateAbilityRewardChoices(int count = 3)
+    {
+        InitializeCatalogsIfNeeded();
+        currentRewardChoices.Clear();
+
+        List<AbilitySO> pool = allAbilitiesCatalog.FindAll(a => a != null);
+        if (pool.Count == 0) return;
+
+        // Barajamos una copia para ofrecer 3 habilidades distintas al azar
+        for (int i = 0; i < pool.Count; i++)
+        {
+            int swapIdx = UnityEngine.Random.Range(i, pool.Count);
+            (pool[i], pool[swapIdx]) = (pool[swapIdx], pool[i]);
+        }
+
+        int finalCount = Mathf.Min(count, pool.Count);
+        for (int i = 0; i < finalCount; i++)
+        {
+            currentRewardChoices.Add(pool[i]);
+        }
+
+        hasPendingAbilityReward = currentRewardChoices.Count > 0;
+    }
+
+    public void ClaimAbilityReward(AbilitySO chosenAbility, bool expandSegmentIfPossible)
+    {
+        if (chosenAbility != null)
+        {
+            ownedAbilities.Add(chosenAbility);
+            int newIndex = ownedAbilities.Count - 1;
+
+            if (expandSegmentIfPossible && rouletteSegmentCount < 10 && rouletteSegmentCount < ownedAbilities.Count)
+            {
+                rouletteSegmentCount++;
+                equippedInventoryIndices.Add(newIndex);
+            }
+        }
+
+        hasPendingAbilityReward = false;
+        currentRewardChoices.Clear();
+        SyncEquippedRouletteSize();
+        SaveRun();
     }
 
     public void StartNewRun()
     {
         InitializeCatalogsIfNeeded();
         currentRoom = 1;
+        combatsCompleted = 0;
+        maxRooms = normalCombatsBeforeBoss + 1; // 5 combates normales + 1 Jefe
         playerMaxHealth = 100;
         playerCurrentHealth = 100;
         gold = 30;
-        rouletteSegmentCount = 8;
+        hasPendingAbilityReward = false;
+        currentRewardChoices.Clear();
         ShowEpilogueOnMenu = false;
+        currentEncounterEnemy = null;
 
-        equippedRouletteAbilities.Clear();
-        SyncEquippedRouletteSize();
+        InitializeStarterInventory();
+        RelicManager.Instance?.ClearActiveRelics();
 
         // Resetear dados consumibles iniciales
         for (int i = 0; i < consumableDiceCatalog.Count; i++)
         {
-            consumableDiceCatalog[i].count = (i == 0 || i == 2 || i == 4) ? 1 : 0;
+            ConsumableDiceEntry entry = consumableDiceCatalog[i];
+            entry.count = entry.diceData != null ? entry.diceData.startingCount : 0;
         }
 
+        SelectEncounterEnemy(forceReselect: true);
         SaveRun();
+    }
+
+    public void PrepareQuickCombat()
+    {
+        InitializeCatalogsIfNeeded();
+        currentEncounterEnemy = null;
+        SelectEncounterEnemy(forceReselect: true);
     }
 
     public void OnCombatVictory(int remainingPlayerHp)
@@ -337,10 +652,18 @@ public class GameManager : MonoBehaviour
         int goldReward = 25 + (currentRoom * 10);
         gold += goldReward;
 
-        if (currentRoom >= maxRooms)
+        bool wasBossEncounter = currentEncounterEnemy != null && currentEncounterEnemy.enemyType == EnemyType.Boss;
+        combatsCompleted++;
+
+        if (wasBossEncounter || combatsCompleted > normalCombatsBeforeBoss || currentRoom >= maxRooms)
         {
-            // ¡Derrotado el Rey Goblin Brujo! Victoria de la partida
+            if (wasBossEncounter)
+            {
+                RelicManager.Instance?.RewardBossRelic(includeBossRarity: true);
+            }
+            // ¡Derrotado el Boss tras los 5 combates! Victoria de la partida
             DeleteSaveFile();
+            currentEncounterEnemy = null;
             LastRunEndedInVictory = true;
             ShowEpilogueOnMenu = true;
             LoadSceneSafe(MainMenuSceneName, CombatSceneName);
@@ -348,6 +671,8 @@ public class GameManager : MonoBehaviour
         else
         {
             currentRoom++;
+            SelectEncounterEnemy(forceReselect: true);
+            GenerateAbilityRewardChoices(3);
             SaveRun();
             LoadSceneSafe(BuildSceneName, CombatSceneName);
         }
@@ -387,11 +712,21 @@ public class GameManager : MonoBehaviour
             {
                 currentRoom = currentRoom,
                 maxRooms = maxRooms,
+                combatsCompleted = combatsCompleted,
+                currentEnemyName = currentEncounterEnemy != null ? currentEncounterEnemy.enemyName : "",
                 playerCurrentHealth = playerCurrentHealth,
                 playerMaxHealth = playerMaxHealth,
                 gold = gold,
-                rouletteSegmentCount = rouletteSegmentCount
+                rouletteSegmentCount = rouletteSegmentCount,
+                hasPendingAbilityReward = hasPendingAbilityReward
             };
+
+            foreach (AbilitySO ab in ownedAbilities)
+            {
+                data.ownedAbilityNames.Add(ab != null ? ab.abilityName : "");
+            }
+
+            data.equippedInventoryIndices.AddRange(equippedInventoryIndices);
 
             foreach (AbilitySO ab in equippedRouletteAbilities)
             {
@@ -401,6 +736,11 @@ public class GameManager : MonoBehaviour
             foreach (ConsumableDiceEntry entry in consumableDiceCatalog)
             {
                 data.consumableCounts.Add(entry.count);
+            }
+
+            if (RelicManager.Instance != null)
+            {
+                data.activeRelicIds = RelicManager.Instance.GetActiveRelicIds();
             }
 
             string json = JsonUtility.ToJson(data, true);
@@ -425,23 +765,63 @@ public class GameManager : MonoBehaviour
             if (data == null) return false;
 
             currentRoom = data.currentRoom;
-            maxRooms = data.maxRooms;
+            maxRooms = data.maxRooms > 0 ? data.maxRooms : normalCombatsBeforeBoss + 1;
+            combatsCompleted = data.combatsCompleted;
             playerCurrentHealth = data.playerCurrentHealth;
             playerMaxHealth = data.playerMaxHealth;
             gold = data.gold;
             rouletteSegmentCount = Mathf.Clamp(data.rouletteSegmentCount, 4, 10);
-
-            equippedRouletteAbilities.Clear();
-            foreach (string abName in data.equippedAbilityNames)
+            hasPendingAbilityReward = data.hasPendingAbilityReward;
+            if (hasPendingAbilityReward && currentRewardChoices.Count == 0)
             {
-                AbilitySO match = allAbilitiesCatalog.Find(a => a.abilityName == abName);
-                if (match != null) equippedRouletteAbilities.Add(match);
+                GenerateAbilityRewardChoices(3);
+            }
+
+            currentEncounterEnemy = !string.IsNullOrEmpty(data.currentEnemyName)
+                ? allEnemiesCatalog.Find(e => e != null && e.enemyName == data.currentEnemyName)
+                : null;
+            if (currentEncounterEnemy == null)
+            {
+                SelectEncounterEnemy(forceReselect: true);
+            }
+
+            ownedAbilities.Clear();
+            equippedInventoryIndices.Clear();
+            if (data.ownedAbilityNames != null && data.ownedAbilityNames.Count > 0)
+            {
+                foreach (string abName in data.ownedAbilityNames)
+                {
+                    AbilitySO match = allAbilitiesCatalog.Find(a => a.abilityName == abName);
+                    if (match != null) ownedAbilities.Add(match);
+                }
+                if (data.equippedInventoryIndices != null)
+                {
+                    equippedInventoryIndices.AddRange(data.equippedInventoryIndices);
+                }
+            }
+            else
+            {
+                // Compatibilidad con guardados anteriores
+                foreach (string abName in data.equippedAbilityNames)
+                {
+                    AbilitySO match = allAbilitiesCatalog.Find(a => a.abilityName == abName);
+                    if (match != null)
+                    {
+                        ownedAbilities.Add(match);
+                        equippedInventoryIndices.Add(ownedAbilities.Count - 1);
+                    }
+                }
             }
             SyncEquippedRouletteSize();
 
             for (int i = 0; i < consumableDiceCatalog.Count && i < data.consumableCounts.Count; i++)
             {
                 consumableDiceCatalog[i].count = data.consumableCounts[i];
+            }
+
+            if (RelicManager.Instance != null)
+            {
+                RelicManager.Instance.LoadActiveRelicsByIds(data.activeRelicIds);
             }
 
             return true;

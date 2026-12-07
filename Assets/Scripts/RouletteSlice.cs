@@ -41,33 +41,28 @@ public class RouletteSlice : MonoBehaviour
         }
 
         assignedAbility = ability;
-        if (sliceIcon != null && ability != null)
+        if (ability != null)
         {
-            if (ability.icon != null)
+            // Asigna el icono temático pixel-art representativo de la habilidad/arma
+            Sprite weaponIcon = AbilityIconFactory.GetIconForAbility(ability);
+            ability.icon = weaponIcon;
+
+            if (sliceIcon != null)
             {
-                sliceIcon.sprite = ability.icon;
+                sliceIcon.sprite = weaponIcon;
                 sliceIcon.type = Image.Type.Simple;
                 sliceIcon.preserveAspect = true;
                 sliceIcon.color = Color.white;
-                if (cachedFallbackSprite == null) cachedFallbackSprite = ability.icon;
+                sliceIcon.enabled = true;
             }
-            else
-            {
-                if (sliceIcon.sprite == null && cachedFallbackSprite != null)
-                {
-                    sliceIcon.sprite = cachedFallbackSprite;
-                }
-                sliceIcon.color = GetAbilityTint(ability);
-            }
-            sliceIcon.enabled = true;
         }
 
         EnsureLabelExists();
         if (sliceLabel != null && ability != null)
         {
             string shortName = string.IsNullOrEmpty(ability.abilityName) ? ability.name : ability.abilityName;
-            if (shortName.Length > 9) shortName = shortName.Substring(0, 9);
-            sliceLabel.text = shortName;
+            if (shortName.Length > 8) shortName = shortName.Substring(0, 8);
+            sliceLabel.text = $"<b>{shortName}</b>";
             sliceLabel.transform.rotation = Quaternion.identity;
         }
     }
@@ -81,16 +76,17 @@ public class RouletteSlice : MonoBehaviour
             GameObject labelObj = new GameObject("SliceLabel", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
             labelObj.transform.SetParent(transform, false);
             RectTransform rt = labelObj.GetComponent<RectTransform>();
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = new Vector2(-16f, -14f);
-            rt.offsetMax = new Vector2(16f, -2f);
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(0f, -2f);
+            rt.sizeDelta = new Vector2(66f, 18f);
 
             sliceLabel = labelObj.GetComponent<TextMeshProUGUI>();
-            sliceLabel.alignment = TextAlignmentOptions.Bottom;
-            sliceLabel.fontSize = 10f;
+            sliceLabel.alignment = TextAlignmentOptions.Center;
+            sliceLabel.fontSize = 9.5f;
             sliceLabel.color = Color.white;
-            sliceLabel.outlineWidth = 0.25f;
+            sliceLabel.outlineWidth = 0.35f;
             sliceLabel.outlineColor = Color.black;
             sliceLabel.raycastTarget = false;
         }

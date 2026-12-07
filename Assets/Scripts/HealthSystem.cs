@@ -160,17 +160,23 @@ public class HealthSystem : MonoBehaviour
         return activeEffects.TryGetValue(type, out int stacks) ? stacks : 0;
     }
 
-    public void ProcessEndOfTurnEffects()
+    public void ProcessStartOfTurnEffects()
     {
         if (IsDead) return;
 
-        // Procesar Veneno (ignora escudo y vulnerabilidad según las reglas del GDD)
+        // Procesar Veneno al inicio del turno (ignora escudo y vulnerabilidad según las reglas del GDD)
         if (activeEffects.TryGetValue(StatusEffectType.Poison, out int poisonDamage) && poisonDamage > 0)
         {
             Debug.Log($"{gameObject.name} sufre {poisonDamage} de daño por Veneno.");
             TakeDamage(poisonDamage, ignoreShield: true, ignoreVulnerability: true);
             DecreaseEffectDuration(StatusEffectType.Poison);
+            OnHealthChanged?.Invoke();
         }
+    }
+
+    public void ProcessEndOfTurnEffects()
+    {
+        if (IsDead) return;
 
         DecreaseEffectDuration(StatusEffectType.Vulnerability);
         DecreaseEffectDuration(StatusEffectType.Weakness);

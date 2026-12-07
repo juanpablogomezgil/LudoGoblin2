@@ -1,7 +1,9 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using TMPro;
 
 public class MainMenuController : MonoBehaviour
@@ -10,12 +12,27 @@ public class MainMenuController : MonoBehaviour
     private GameObject epiloguePanel;
     private GameObject creditsPanel;
     private GameObject optionsPanel;
+    public bool alwaysShowSplash = true;
+    private static bool splashAlreadyShown = false;
+    private GameObject splashPanel;
+    private bool splashSkipped = false;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetSplashState()
+    {
+        splashAlreadyShown = false;
+    }
 
     private void Start()
     {
         EnsureEventSystem();
         ApplySavedDisplaySettings();
         BuildMainMenuUI();
+
+        if (alwaysShowSplash || !splashAlreadyShown)
+        {
+            ShowSplashScreen();
+        }
     }
 
     private void ApplySavedDisplaySettings()
@@ -62,17 +79,50 @@ public class MainMenuController : MonoBehaviour
         bgRt.anchorMax = Vector2.one;
         bgRt.offsetMin = Vector2.zero;
         bgRt.offsetMax = Vector2.zero;
-        bgObj.GetComponent<Image>().color = new Color(0.09f, 0.06f, 0.14f, 1f);
 
-        // Título y Lore (GDD)
-        CreateText(bgObj.transform, "<b>LUDOGOBLIN</b>", new Vector2(0f, 320f), new Vector2(900f, 90f), 64f, new Color(1f, 0.84f, 0.25f, 1f));
-        CreateText(bgObj.transform, "<i>El Casino-Mazmorra del Rey Goblin Brujo</i>", new Vector2(0f, 250f), new Vector2(900f, 45f), 26f, new Color(0.85f, 0.75f, 0.95f, 1f));
+        Sprite bgSprite = GetMenuBackgroundSprite();
+        Image bgImg = bgObj.GetComponent<Image>();
+        if (bgSprite != null)
+        {
+            bgImg.sprite = bgSprite;
+            bgImg.type = Image.Type.Simple;
+            bgImg.color = new Color(0.40f, 0.38f, 0.45f, 1f); // Tinte oscuro para resaltar logo y botones
+        }
+        else
+        {
+            bgImg.color = new Color(0.09f, 0.06f, 0.14f, 1f);
+        }
+
+        // Capa de viñeta / contraste para máxima legibilidad
+        GameObject darkOverlay = new GameObject("DarkOverlay", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        darkOverlay.transform.SetParent(bgObj.transform, false);
+        RectTransform doRt = darkOverlay.GetComponent<RectTransform>();
+        doRt.anchorMin = Vector2.zero;
+        doRt.anchorMax = Vector2.one;
+        doRt.offsetMin = Vector2.zero;
+        doRt.offsetMax = Vector2.zero;
+        Image doImg = darkOverlay.GetComponent<Image>();
+        doImg.color = new Color(0.06f, 0.04f, 0.10f, 0.60f);
+        doImg.raycastTarget = false;
+
+        // Título del juego con la imagen del Logo
+        Sprite logoSprite = GetLogoSprite();
+        if (logoSprite != null)
+        {
+            CreateImage(bgObj.transform, logoSprite, new Vector2(0f, 325f), new Vector2(580f, 190f), Color.white);
+        }
+        else
+        {
+            CreateText(bgObj.transform, "<b><color=#44EE44>LUDOGOBLIN</color></b>", new Vector2(0f, 320f), new Vector2(900f, 90f), 64f, new Color(0.3f, 0.95f, 0.3f, 1f));
+        }
+
+        CreateText(bgObj.transform, "<i>El Casino-Mazmorra del Rey Goblin Brujo</i>", new Vector2(0f, 215f), new Vector2(900f, 40f), 24f, new Color(0.90f, 0.85f, 0.98f, 1f));
 
         string loreIntro =
             "Kael apostó su propia alma contra el avaricioso Rey Goblin Brujo y perdió.\n" +
             "Despojado de sus armas y arrojado a las profundidades del Casino-Mazmorra,\n" +
             "solo podrá recuperar su libertad dominando la Ruleta Mágica y los Dados de Poder.";
-        CreateText(bgObj.transform, loreIntro, new Vector2(0f, 145f), new Vector2(1050f, 120f), 20f, new Color(0.9f, 0.9f, 0.9f, 1f));
+        CreateText(bgObj.transform, loreIntro, new Vector2(0f, 130f), new Vector2(1050f, 95f), 19f, new Color(0.92f, 0.92f, 0.92f, 1f));
 
         // Botón Nueva Partida
         CreateButton(bgObj.transform, "NUEVA PARTIDA (Nueva Run)", new Vector2(0f, 35f), new Vector2(380f, 54f), new Color(0.22f, 0.65f, 0.35f, 1f), () =>
@@ -104,6 +154,7 @@ public class MainMenuController : MonoBehaviour
         {
             if (GameManager.Instance != null)
             {
+                GameManager.Instance.PrepareQuickCombat();
                 GameManager.Instance.LoadSceneSafe(GameManager.CombatSceneName, GameManager.CombatSceneName);
             }
         });
@@ -124,6 +175,9 @@ public class MainMenuController : MonoBehaviour
         CreateButton(bgObj.transform, "SALIR DEL JUEGO", new Vector2(0f, -265f), new Vector2(380f, 50f), new Color(0.68f, 0.24f, 0.24f, 1f), () =>
         {
             Application.Quit();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#endif
         });
 
         // Mostrar Epílogo del GDD si venimos de terminar una Run (Victoria o Permadeath)
@@ -540,5 +594,225 @@ public class MainMenuController : MonoBehaviour
 
         CreateText(btnObj.transform, $"<b>{label}</b>", Vector2.zero, size, 20f, Color.white);
         return btn;
+    }
+
+    private void ShowSplashScreen()
+    {
+        splashAlreadyShown = true;
+        splashSkipped = false;
+
+        if (menuCanvas == null)
+        {
+            menuCanvas = FindFirstObjectByType<Canvas>();
+        }
+        if (menuCanvas == null) return;
+
+        splashPanel = new GameObject("SplashScreen", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(CanvasGroup), typeof(Button));
+        splashPanel.transform.SetParent(menuCanvas.transform, false);
+        splashPanel.transform.SetAsLastSibling();
+
+        Button clickSkipBtn = splashPanel.GetComponent<Button>();
+        clickSkipBtn.transition = Selectable.Transition.None;
+        clickSkipBtn.onClick.AddListener(() => splashSkipped = true);
+
+        RectTransform rt = splashPanel.GetComponent<RectTransform>();
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+
+        // Fondo oscuro temático mazmorra/casino con el arte del juego
+        Sprite splashBg = GetMenuBackgroundSprite();
+        Image splashBgImg = splashPanel.GetComponent<Image>();
+        if (splashBg != null)
+        {
+            splashBgImg.sprite = splashBg;
+            splashBgImg.type = Image.Type.Simple;
+            splashBgImg.color = new Color(0.28f, 0.25f, 0.32f, 1f);
+        }
+        else
+        {
+            splashBgImg.color = new Color(0.05f, 0.04f, 0.09f, 1f);
+        }
+
+        // Título del juego (Logo oficial) y subtítulo
+        Sprite splashLogo = GetLogoSprite();
+        if (splashLogo != null)
+        {
+            CreateImage(splashPanel.transform, splashLogo, new Vector2(0f, 145f), new Vector2(620f, 202f), Color.white);
+        }
+        else
+        {
+            CreateText(splashPanel.transform, "<b><color=#44EE44>LUDOGOBLIN</color></b>", new Vector2(0f, 130f), new Vector2(1000f, 110f), 72f, Color.white);
+        }
+
+        CreateText(splashPanel.transform, "<i><color=#C9B3E6>El Casino-Mazmorra del Rey Goblin Brujo</color></i>", new Vector2(0f, 35f), new Vector2(900f, 40f), 24f, Color.white);
+
+        // Autores y entrega
+        string authors = "Entrega Preliminar — EVI\n<size=20><color=#77DD77>Vicenç Martín de Vidales  ·  Juan Pablo Gómez  ·  Jordi Puig</color></size>";
+        CreateText(splashPanel.transform, authors, new Vector2(0f, -40f), new Vector2(900f, 75f), 22f, new Color(0.85f, 0.85f, 0.85f, 1f));
+
+        // Barra de carga - Fondo
+        float barWidth = 420f;
+        GameObject barBg = new GameObject("LoadingBarBg", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        barBg.transform.SetParent(splashPanel.transform, false);
+        RectTransform barBgRt = barBg.GetComponent<RectTransform>();
+        barBgRt.anchoredPosition = new Vector2(0f, -135f);
+        barBgRt.sizeDelta = new Vector2(barWidth, 14f);
+        barBg.GetComponent<Image>().color = new Color(0.16f, 0.13f, 0.22f, 1f);
+
+        // Barra de carga - Relleno
+        GameObject barFill = new GameObject("LoadingBarFill", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        barFill.transform.SetParent(barBg.transform, false);
+        RectTransform barFillRt = barFill.GetComponent<RectTransform>();
+        barFillRt.anchorMin = new Vector2(0f, 0f);
+        barFillRt.anchorMax = new Vector2(0f, 1f);
+        barFillRt.pivot = new Vector2(0f, 0.5f);
+        barFillRt.anchoredPosition = Vector2.zero;
+        barFillRt.sizeDelta = new Vector2(0f, 0f);
+        Image fillImg = barFill.GetComponent<Image>();
+        fillImg.color = new Color(0.35f, 0.80f, 0.45f, 1f);
+
+        // Mensaje indicador
+        TextMeshProUGUI hintText = CreateText(splashPanel.transform, "<i>Pulsa cualquier tecla o haz clic para continuar...</i>", new Vector2(0f, -175f), new Vector2(650f, 35f), 18f, new Color(0.75f, 0.75f, 0.85f, 1f));
+
+        StartCoroutine(SplashScreenRoutine(splashPanel.GetComponent<CanvasGroup>(), barFillRt, barWidth, hintText));
+    }
+
+    private IEnumerator SplashScreenRoutine(CanvasGroup group, RectTransform fillRt, float totalWidth, TextMeshProUGUI hintText)
+    {
+        float duration = 3.5f;
+        float elapsed = 0f;
+
+        // Espera de unos segundos o pulsación de cualquier tecla / clic
+        while (elapsed < duration)
+        {
+            if (splashSkipped || (elapsed > 0.05f && CheckAnyInput()))
+            {
+                break;
+            }
+
+            elapsed += Time.unscaledDeltaTime;
+            float progress = Mathf.Clamp01(elapsed / duration);
+
+            if (fillRt != null)
+            {
+                fillRt.sizeDelta = new Vector2(progress * totalWidth, 0f);
+            }
+
+            if (hintText != null)
+            {
+                float alpha = 0.4f + 0.6f * Mathf.PingPong(elapsed * 2.5f, 1f);
+                hintText.color = new Color(0.75f, 0.75f, 0.85f, alpha);
+            }
+
+            yield return null;
+        }
+
+        // Relleno completo antes del fade
+        if (fillRt != null)
+        {
+            fillRt.sizeDelta = new Vector2(totalWidth, 0f);
+        }
+
+        // Transición suave (fade out) hacia el menú principal
+        float fadeDuration = 0.45f;
+        float fadeElapsed = 0f;
+        while (fadeElapsed < fadeDuration)
+        {
+            fadeElapsed += Time.unscaledDeltaTime;
+            if (group != null)
+            {
+                group.alpha = Mathf.Lerp(1f, 0f, fadeElapsed / fadeDuration);
+            }
+            yield return null;
+        }
+
+        if (splashPanel != null)
+        {
+            Destroy(splashPanel);
+            splashPanel = null;
+        }
+    }
+
+    private bool CheckAnyInput()
+    {
+        if (Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame) return true;
+        if (Mouse.current != null && (Mouse.current.leftButton.wasPressedThisFrame || Mouse.current.rightButton.wasPressedThisFrame)) return true;
+        if (Gamepad.current != null && (Gamepad.current.startButton.wasPressedThisFrame || Gamepad.current.buttonSouth.wasPressedThisFrame)) return true;
+        return false;
+    }
+
+    private Image CreateImage(Transform parent, Sprite sprite, Vector2 pos, Vector2 size, Color color)
+    {
+        GameObject obj = new GameObject("LogoImage", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        obj.transform.SetParent(parent, false);
+        RectTransform rt = obj.GetComponent<RectTransform>();
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+
+        Image img = obj.GetComponent<Image>();
+        img.sprite = sprite;
+        img.color = color;
+        img.preserveAspect = true;
+        img.raycastTarget = false;
+        return img;
+    }
+
+    private Sprite cachedLogoSprite;
+    private Sprite cachedBgSprite;
+
+    private Sprite GetLogoSprite()
+    {
+        if (cachedLogoSprite != null) return cachedLogoSprite;
+
+#if UNITY_EDITOR
+        cachedLogoSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Sprites/LudoGoblin_Logo.png");
+        if (cachedLogoSprite != null) return cachedLogoSprite;
+#endif
+
+        cachedLogoSprite = Resources.Load<Sprite>("LudoGoblin_Logo");
+        if (cachedLogoSprite != null) return cachedLogoSprite;
+
+        string path = System.IO.Path.Combine(Application.dataPath, "Sprites", "LudoGoblin_Logo.png");
+        if (System.IO.File.Exists(path))
+        {
+            byte[] bytes = System.IO.File.ReadAllBytes(path);
+            Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (ImageConversion.LoadImage(tex, bytes))
+            {
+                tex.filterMode = FilterMode.Bilinear;
+                cachedLogoSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+                return cachedLogoSprite;
+            }
+        }
+        return null;
+    }
+
+    private Sprite GetMenuBackgroundSprite()
+    {
+        if (cachedBgSprite != null) return cachedBgSprite;
+
+#if UNITY_EDITOR
+        cachedBgSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Sprites/BackgroundPlaceholder.jpg");
+        if (cachedBgSprite != null) return cachedBgSprite;
+#endif
+
+        cachedBgSprite = Resources.Load<Sprite>("MenuBackground");
+        if (cachedBgSprite != null) return cachedBgSprite;
+
+        string path = System.IO.Path.Combine(Application.dataPath, "Sprites", "BackgroundPlaceholder.jpg");
+        if (System.IO.File.Exists(path))
+        {
+            byte[] bytes = System.IO.File.ReadAllBytes(path);
+            Texture2D tex = new Texture2D(2, 2, TextureFormat.RGB24, false);
+            if (ImageConversion.LoadImage(tex, bytes))
+            {
+                tex.filterMode = FilterMode.Bilinear;
+                cachedBgSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+                return cachedBgSprite;
+            }
+        }
+        return null;
     }
 }

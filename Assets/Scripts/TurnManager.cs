@@ -34,6 +34,9 @@ public class TurnManager : MonoBehaviour
     private HealthSystem enemyHealth;
     private GameObject endOfBattlePanel;
     private ConsumableBeltUI consumableBeltUI;
+    private RelicHUD relicHUD;
+
+    public int CurrentTurnNumber { get; private set; } = 0;
 
     private void Awake()
     {
@@ -51,6 +54,12 @@ public class TurnManager : MonoBehaviour
         if (consumableBeltUI == null)
         {
             consumableBeltUI = gameObject.AddComponent<ConsumableBeltUI>();
+        }
+
+        relicHUD = FindFirstObjectByType<RelicHUD>();
+        if (relicHUD == null)
+        {
+            relicHUD = gameObject.AddComponent<RelicHUD>();
         }
     }
 
@@ -105,7 +114,7 @@ public class TurnManager : MonoBehaviour
                     slotRt.anchorMin = new Vector2(0.5f, 0.5f);
                     slotRt.anchorMax = new Vector2(0.5f, 0.5f);
                     slotRt.pivot = new Vector2(0.5f, 0.5f);
-                    slotRt.anchoredPosition = new Vector2(0f, -15f);
+                    slotRt.anchoredPosition = new Vector2(0f, -160f);
                     slotRt.sizeDelta = new Vector2(520f, 115f);
                 }
             }
@@ -119,7 +128,7 @@ public class TurnManager : MonoBehaviour
                 diceAreaRt.anchorMin = new Vector2(0.5f, 0.5f);
                 diceAreaRt.anchorMax = new Vector2(0.5f, 0.5f);
                 diceAreaRt.pivot = new Vector2(0.5f, 0.5f);
-                diceAreaRt.anchoredPosition = new Vector2(0f, -195f);
+                diceAreaRt.anchoredPosition = new Vector2(0f, -345f);
                 diceAreaRt.sizeDelta = new Vector2(880f, 135f);
             }
             if (diceManager.diceSpawnArea.TryGetComponent(out HorizontalLayoutGroup hlg))
@@ -137,7 +146,7 @@ public class TurnManager : MonoBehaviour
                 endBtnRt.anchorMin = new Vector2(0.5f, 0.5f);
                 endBtnRt.anchorMax = new Vector2(0.5f, 0.5f);
                 endBtnRt.pivot = new Vector2(0.5f, 0.5f);
-                endBtnRt.anchoredPosition = new Vector2(390f, -350f);
+                endBtnRt.anchoredPosition = new Vector2(783f, -460f);
                 endBtnRt.sizeDelta = new Vector2(280f, 70f);
             }
             if (endTurnButton.TryGetComponent(out Image btnImg))
@@ -198,7 +207,13 @@ public class TurnManager : MonoBehaviour
     private IEnumerator SetupBattle()
     {
         Debug.Log("Configurando la batalla... Repartiendo cartas/dados iniciales.");
+        CurrentTurnNumber = 0;
         ApplyGameManagerProgression();
+
+        if (RelicManager.Instance != null)
+        {
+            RelicManager.Instance.TriggerStartCombat(playerHealth, enemyController);
+        }
 
         if (consumableBeltUI != null)
         {
@@ -206,9 +221,11 @@ public class TurnManager : MonoBehaviour
         }
 
         string rivalName = enemyController != null ? enemyController.enemyName : "Enemigo";
+        bool isBoss = enemyController != null && enemyController.enemyType == EnemyType.Boss;
         int roomNum = GameManager.Instance != null ? GameManager.Instance.currentRoom : 1;
-        int maxRooms = GameManager.Instance != null ? GameManager.Instance.maxRooms : 4;
-        SetBannerMessage($"Sala {roomNum}/{maxRooms} — ¡Combate contra {rivalName}!");
+        int maxRooms = GameManager.Instance != null ? GameManager.Instance.maxRooms : 6;
+        string bossTag = isBoss ? " <color=#FF6666>[JEFE]</color>" : "";
+        SetBannerMessage($"Sala {roomNum}/{maxRooms}{bossTag} — ¡Combate contra {rivalName}!");
         
         yield return new WaitForSeconds(1f);
         
@@ -234,50 +251,22 @@ public class TurnManager : MonoBehaviour
             rouletteManager.PopulateSlicesFromDeck();
         }
 
-        if (enemyController != null && enemyHealth != null)
+        if (enemyController != null)
         {
-            switch (gm.currentRoom)
+            EnemySO selectedEnemy = gm.SelectEncounterEnemy();
+            if (selectedEnemy != null)
             {
-                case 1:
-                    enemyController.enemyName = "Esbirro Goblin";
-                    enemyController.baseAttackDamage = 6;
-                    enemyController.defendShieldAmount = 4;
-                    enemyController.poisonStacksToApply = 2;
-                    enemyController.attackWeight = 70;
-                    enemyController.defendWeight = 20;
-                    enemyController.poisonWeight = 10;
-                    enemyHealth.InitializeHealth(22);
-                    break;
-                case 2:
-                    enemyController.enemyName = "Guardia del Casino";
-                    enemyController.baseAttackDamage = 8;
-                    enemyController.defendShieldAmount = 6;
-                    enemyController.poisonStacksToApply = 2;
-                    enemyController.attackWeight = 55;
-                    enemyController.defendWeight = 35;
-                    enemyController.poisonWeight = 10;
-                    enemyHealth.InitializeHealth(32);
-                    break;
-                case 3:
-                    enemyController.enemyName = "Chamán Goblin";
-                    enemyController.baseAttackDamage = 9;
-                    enemyController.defendShieldAmount = 6;
-                    enemyController.poisonStacksToApply = 4;
-                    enemyController.attackWeight = 40;
-                    enemyController.defendWeight = 20;
-                    enemyController.poisonWeight = 40;
-                    enemyHealth.InitializeHealth(42);
-                    break;
-                default:
-                    enemyController.enemyName = "Rey Goblin Brujo (Jefe)";
-                    enemyController.baseAttackDamage = 12;
-                    enemyController.defendShieldAmount = 8;
-                    enemyController.poisonStacksToApply = 5;
-                    enemyController.attackWeight = 50;
-                    enemyController.defendWeight = 25;
-                    enemyController.poisonWeight = 25;
-                    enemyHealth.InitializeHealth(65);
-                    break;
+                enemyController.SetupEnemy(selectedEnemy);
+                if (enemyHealth == null) enemyHealth = enemyController.GetComponent<HealthSystem>();
+            }
+            else if (enemyHealth != null)
+            {
+                // Respaldo de seguridad si la pool estuviera completamente vacía
+                enemyController.enemyName = "Esbirro Goblin";
+                enemyController.baseAttackDamage = 6;
+                enemyController.defendShieldAmount = 4;
+                enemyController.poisonStacksToApply = 2;
+                enemyHealth.InitializeHealth(22);
             }
         }
     }
@@ -286,21 +275,25 @@ public class TurnManager : MonoBehaviour
     {
         if (EvaluateBattleOutcome()) yield break;
 
-        // Al iniciar el turno de Kael, se limpia el escudo temporal del turno previo y se aplican sus estados (ej. Veneno)
+        // Al iniciar el turno de Kael, se limpia el escudo temporal del turno previo y se procesa el Veneno inicial
         if (playerHealth != null)
         {
             playerHealth.ClearShield();
-            playerHealth.ProcessEndOfTurnEffects();
+            playerHealth.ProcessStartOfTurnEffects();
         }
 
         if (EvaluateBattleOutcome()) yield break;
 
+        CurrentTurnNumber++;
         state = BattleState.RouletteSpin;
-        Debug.Log("Fase 1: Girando la Ruleta de Habilidades...");
-        SetBannerMessage("Fase 1: Haz clic en la Ruleta para girar tu suerte");
+        Debug.Log($"Fase 1 (Turno {CurrentTurnNumber}): Girando la Ruleta de Habilidades...");
+        SetBannerMessage($"Turno {CurrentTurnNumber} — Fase 1: Haz clic en la Ruleta para girar tu suerte");
 
         if (rouletteManager != null)
         {
+            int bonusSpins = RelicManager.Instance != null ? RelicManager.Instance.GetBonusRouletteSpins() : 0;
+            rouletteManager.ResetTurnSpins(bonusSpins);
+
             if (rouletteManager.playableSlots != null)
             {
                 foreach (AbilitySlot slot in rouletteManager.playableSlots)
@@ -344,7 +337,18 @@ public class TurnManager : MonoBehaviour
 
         state = BattleState.PlayerTurn;
         Debug.Log("Fase 3: Turno del Jugador. Esperando interacciones Drag & Drop...");
-        SetBannerMessage("Tu Turno: Arrastra dados a la habilidad o pulsa Finalizar Turno");
+
+        if (RelicManager.Instance != null)
+        {
+            RelicManager.Instance.TriggerPlayerTurnStart(CurrentTurnNumber, playerHealth, enemyController);
+        }
+
+        bool canRespin = rouletteManager != null && rouletteManager.HasBonusSpinsRemaining;
+        if (rouletteManager != null) rouletteManager.EnableRouletteButton(canRespin);
+
+        SetBannerMessage(canRespin
+            ? "Tu Turno: Arrastra dados, re-gira la ruleta (Reliquia) o Finaliza Turno"
+            : "Tu Turno: Arrastra dados a la habilidad o pulsa Finalizar Turno");
         if (endTurnButton != null) endTurnButton.interactable = true;
         if (consumableBeltUI != null) consumableBeltUI.RefreshUI();
     }
@@ -356,11 +360,23 @@ public class TurnManager : MonoBehaviour
 
         AudioManager.Instance?.PlayButtonClick();
         if (endTurnButton != null) endTurnButton.interactable = false;
+        if (rouletteManager != null) rouletteManager.EnableRouletteButton(false);
+
+        int unusedDiceCount = diceManager != null ? diceManager.GetUnusedDiceCount() : 0;
+        if (RelicManager.Instance != null)
+        {
+            RelicManager.Instance.TriggerPlayerTurnEnd(CurrentTurnNumber, playerHealth, enemyController, unusedDiceCount);
+        }
         
         if (diceManager != null)
         {
             diceManager.ClearDice();
             Debug.Log("Mesa limpiada: dados sobrantes destruidos.");
+        }
+
+        if (playerHealth != null)
+        {
+            playerHealth.ProcessEndOfTurnEffects();
         }
 
         state = BattleState.EnemyTurn;
@@ -380,8 +396,8 @@ public class TurnManager : MonoBehaviour
 
         if (enemyController != null)
         {
-            // 1. El enemigo sufre sus efectos de inicio de turno (ej. Veneno)
-            enemyController.ProcessEndOfTurnEffects();
+            // 1. El enemigo sufre sus efectos de inicio de turno (Veneno)
+            enemyController.ProcessStartOfTurnEffects();
             yield return new WaitForSeconds(0.8f); 
 
             if (EvaluateBattleOutcome()) yield break;
@@ -393,6 +409,9 @@ public class TurnManager : MonoBehaviour
                 SetBannerMessage(enemyController.LastActionDescription);
             }
             yield return new WaitForSeconds(1.2f);
+
+            // 3. Al finalizar el turno del enemigo decaen sus estados (Stun, Debilidad, Vulnerabilidad)
+            enemyController.ProcessEndOfTurnEffects();
         }
 
         if (EvaluateBattleOutcome()) yield break;
@@ -511,7 +530,8 @@ public class TurnManager : MonoBehaviour
         btnTmp.alignment = TextAlignmentOptions.Center;
         btnTmp.fontSize = 20f;
         btnTmp.color = Color.white;
-        btnTmp.text = victory ? "Ir a Build / Siguiente Sala" : "Continuar";
+        bool isBoss = enemyController != null && enemyController.enemyType == EnemyType.Boss;
+        btnTmp.text = victory ? (isBoss ? "Reclamar Victoria" : "Ir a Build / Siguiente Sala") : "Continuar";
 
         Button btn = btnObj.GetComponent<Button>();
         btn.onClick.AddListener(() =>
