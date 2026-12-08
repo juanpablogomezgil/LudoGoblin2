@@ -32,6 +32,9 @@ public class RouletteManager : MonoBehaviour
 
     public bool HasBonusSpinsRemaining => remainingSpinsThisTurn > 0;
 
+    // Evento desacoplado para reliquias y sistemas reactivos cuando la ruleta frena en una habilidad
+    public static event System.Action<AbilitySO> OnRouletteResultSelected;
+
     private Sprite cachedDefaultAbilityIcon;
     private RectTransform roulettePointer;
     private Vector2 pointerBaseAnchoredPos;
@@ -501,16 +504,86 @@ public class RouletteManager : MonoBehaviour
     {
         if (playerDeck.Count == 0) return;
 
+        EnsureDeckUsesRuntimeClones();
+
         int activeCount = Mathf.Min(targetSegmentCount, rouletteSlices.Count);
         for (int i = 0; i < activeCount; i++)
         {
             AbilitySO ability = playerDeck[i % playerDeck.Count];
-            if (ability != null)
-            {
-                ability.icon = AbilityIconFactory.GetIconForAbility(ability);
-            }
             rouletteSlices[i].SetupSlice(ability);
         }
+    }
+
+    /// <summary>
+    /// Garantiza que playerDeck contiene copias en memoria (Instantiate) y nunca referencias directas a assets en disco.
+    /// </summary>
+    public void EnsureDeckUsesRuntimeClones()
+    {
+        HashSet<AbilitySO> catalogAssets = new HashSet<AbilitySO>();
+        if (GameManager.Instance != null && GameManager.Instance.allAbilitiesCatalog != null)
+        {
+            foreach (AbilitySO asset in GameManager.Instance.allAbilitiesCatalog)
+            {
+                if (asset != null) catalogAssets.Add(asset);
+            }
+        }
+
+        for (int i = 0; i < playerDeck.Count; i++)
+        {
+            AbilitySO ab = playerDeck[i];
+            if (ab == null) continue;
+
+            bool isDiskAsset = catalogAssets.Contains(ab);
+#if UNITY_EDITOR
+            if (!isDiskAsset && UnityEditor.AssetDatabase.Contains(ab))
+            {
+                isDiskAsset = true;
+            }
+#endif
+            if (isDiskAsset)
+            {
+                playerDeck[i] = ab.CreateRuntimeClone();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Mejora una habilidad de playerDeck en tiempo de ejecución y actualiza las porciones visuales (RouletteSlice).
+    /// </summary>
+    public bool UpgradeAbility(AbilitySO targetAbility)
+    {
+        if (targetAbility == null) return false;
+        EnsureDeckUsesRuntimeClones();
+
+        AbilitySO match = playerDeck.Find(a => a == targetAbility);
+        if (match == null)
+        {
+            match = playerDeck.Find(a => a != null && !a.isUpgraded && a.GetBaseAbilityName() == targetAbility.GetBaseAbilityName());
+        }
+
+        bool upgraded = false;
+        if (match != null)
+        {
+            upgraded = match.isUpgraded || match.ApplyUpgrade();
+        }
+        else if (!targetAbility.isUpgraded)
+        {
+            upgraded = targetAbility.ApplyUpgrade();
+        }
+
+        PopulateSlicesFromDeck();
+        if (playableSlots != null)
+        {
+            foreach (AbilitySlot slot in playableSlots)
+            {
+                if (slot != null && slot.abilityData != null && slot.abilityData == match)
+                {
+                    slot.RefreshSlotPreview();
+                }
+            }
+        }
+
+        return upgraded;
     }
 
     public void ResetTurnSpins(int bonusSpins)
@@ -706,6 +779,7 @@ public class RouletteManager : MonoBehaviour
             roulettePointer.localScale = Vector3.one;
         }
 
+        AbilitySO primarySelectedAbility = null;
         for (int i = 0; i < playableSlots.Count; i++)
         {
             AbilitySlot slot = playableSlots[i];
@@ -713,8 +787,14 @@ public class RouletteManager : MonoBehaviour
 
             int sliceIdx = (winningIndex + i) % activeCount;
             RouletteSlice winningSlice = rouletteSlices[sliceIdx];
+            if (primarySelectedAbility == null) primarySelectedAbility = winningSlice.assignedAbility;
             Debug.Log($"Puntero en segmento #{sliceIdx + 1}: la ranura {slot.name} desbloquea {winningSlice.assignedAbility.abilityName}");
             slot.SetupSlot(winningSlice.assignedAbility);
+        }
+
+        if (primarySelectedAbility != null)
+        {
+            OnRouletteResultSelected?.Invoke(primarySelectedAbility);
         }
 
         isSpinning = false;

@@ -50,6 +50,156 @@ public class AbilitySO : ScriptableObject
     [Header("Efectos de Estado (Buffs/Debuffs)")]
     public List<StatusEffect> statusEffects = new List<StatusEffect>();
 
+    [Header("Sistema de Mejora (Upgrade +)")]
+    [Tooltip("Indica si esta instancia ya ha sido mejorada (+).")]
+    public bool isUpgraded = false;
+    [Tooltip("Versión mejorada opcional en otro ScriptableObject. Si se deja vacío, se aplican los bonos inferiores.")]
+    public AbilitySO upgradedVersion;
+    [Tooltip("Reducción del requisito en MinimumValue (ej. -1 pasa de Suma >= 6 a >= 5) o aumento en MaximumValue.")]
+    public int upgradeTargetValueDelta = 1;
+    public int upgradeDamageBonus = 3;
+    public int upgradeHealBonus = 3;
+    public int upgradeShieldBonus = 3;
+    public int upgradeStatusStacksBonus = 1;
+
+    [HideInInspector]
+    public string baseAbilityName;
+
+    /// <summary>
+    /// Devuelve el nombre base sin el sufijo '+' para guardado y búsqueda en catálogo.
+    /// </summary>
+    public string GetBaseAbilityName()
+    {
+        if (!string.IsNullOrEmpty(baseAbilityName))
+        {
+            return baseAbilityName;
+        }
+
+        string raw = string.IsNullOrEmpty(abilityName) ? name : abilityName;
+        if (raw.EndsWith("+"))
+        {
+            return raw.Substring(0, raw.Length - 1).TrimEnd();
+        }
+        return raw;
+    }
+
+    /// <summary>
+    /// Devuelve el nombre formateado para UI, añadiendo el '+' en verde si está mejorada.
+    /// </summary>
+    public string GetDisplayName(bool richText = true)
+    {
+        string baseName = GetBaseAbilityName();
+        if (!isUpgraded) return baseName;
+        return richText ? $"{baseName}<color=#55FF66><b>+</b></color>" : $"{baseName}+";
+    }
+
+    /// <summary>
+    /// Crea una copia independiente en memoria (Instantiate) para no modificar nunca el asset en disco.
+    /// </summary>
+    public AbilitySO CreateRuntimeClone()
+    {
+        AbilitySO clone = Instantiate(this);
+        clone.name = name;
+        clone.baseAbilityName = GetBaseAbilityName();
+        if (statusEffects != null)
+        {
+            clone.statusEffects = new List<StatusEffect>(statusEffects);
+        }
+        else
+        {
+            clone.statusEffects = new List<StatusEffect>();
+        }
+        return clone;
+    }
+
+    /// <summary>
+    /// Mejora esta instancia en tiempo de ejecución (solo debe invocarse sobre clones creados con CreateRuntimeClone).
+    /// </summary>
+    public bool ApplyUpgrade()
+    {
+        if (isUpgraded) return false;
+
+        string cleanBaseName = GetBaseAbilityName();
+
+        if (upgradedVersion != null)
+        {
+            description = upgradedVersion.description;
+            if (upgradedVersion.icon != null) icon = upgradedVersion.icon;
+            requirement = upgradedVersion.requirement;
+            targetValue = upgradedVersion.targetValue;
+            maxDiceSlots = upgradedVersion.maxDiceSlots;
+            useDiceValueAsDamage = upgradedVersion.useDiceValueAsDamage;
+            baseDamageAmount = upgradedVersion.baseDamageAmount;
+            useDiceValueAsHeal = upgradedVersion.useDiceValueAsHeal;
+            healAmount = upgradedVersion.healAmount;
+            useDiceValueAsShield = upgradedVersion.useDiceValueAsShield;
+            shieldAmount = upgradedVersion.shieldAmount;
+            statusEffects = upgradedVersion.statusEffects != null
+                ? new List<StatusEffect>(upgradedVersion.statusEffects)
+                : new List<StatusEffect>();
+        }
+        else
+        {
+            int reqStep = Mathf.Max(1, Mathf.Abs(upgradeTargetValueDelta));
+            if (requirement == RequirementType.MinimumValue && targetValue > 2)
+            {
+                targetValue = Mathf.Max(2, targetValue - reqStep);
+            }
+            else if (requirement == RequirementType.MaximumValue && targetValue < 12)
+            {
+                targetValue += reqStep;
+            }
+
+            bool boostedAnyPrimary = false;
+            if (baseDamageAmount > 0 || useDiceValueAsDamage)
+            {
+                baseDamageAmount += Mathf.Max(1, upgradeDamageBonus);
+                boostedAnyPrimary = true;
+            }
+            if (healAmount > 0 || useDiceValueAsHeal)
+            {
+                healAmount += Mathf.Max(1, upgradeHealBonus);
+                boostedAnyPrimary = true;
+            }
+            if (shieldAmount > 0 || useDiceValueAsShield)
+            {
+                shieldAmount += Mathf.Max(1, upgradeShieldBonus);
+                boostedAnyPrimary = true;
+            }
+
+            if (statusEffects != null && statusEffects.Count > 0 && upgradeStatusStacksBonus > 0)
+            {
+                for (int i = 0; i < statusEffects.Count; i++)
+                {
+                    StatusEffect se = statusEffects[i];
+                    se.durationOrStacks += upgradeStatusStacksBonus;
+                    statusEffects[i] = se;
+                }
+                boostedAnyPrimary = true;
+            }
+
+            if (!boostedAnyPrimary)
+            {
+                baseDamageAmount += Mathf.Max(2, upgradeDamageBonus);
+            }
+        }
+
+        baseAbilityName = cleanBaseName;
+        abilityName = $"{cleanBaseName}+";
+        isUpgraded = true;
+        return true;
+    }
+
+    public bool GrantsShield()
+    {
+        return shieldAmount > 0 || useDiceValueAsShield;
+    }
+
+    public bool DealsDamage()
+    {
+        return baseDamageAmount > 0 || useDiceValueAsDamage;
+    }
+
     public int GetDiceSum(int[] droppedDiceValues)
     {
         if (droppedDiceValues == null) return 0;

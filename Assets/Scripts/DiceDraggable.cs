@@ -182,6 +182,7 @@ public class DiceDraggable : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
                 LayoutRebuilder.ForceRebuildLayoutImmediate(parentRect);
             }
         }
+        DiceManager.NotifyDicePoolChanged();
     }
 
     public void OnDrag(PointerEventData eventData)

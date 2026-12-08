@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7729e2daf89c4a744a47e9e1458c01e6, type: 3}
+  m_Name: Event_WheelOfSouls
+  m_EditorClassIdentifier: Assembly-CSharp::CasinoEventSO
+  eventId: event_wheel_of_souls
+  eventTitle: "El Altar del Dado Carmes\xED"
+  narrativeDescription: "En un rinc\xF3n oscuro del casino encuentras un pedestal
+    de terciopelo con un dado manchado de sangre.\nUna inscripci\xF3n goblin promete
+    una reliquia prohibida a quien saque 4 o m\xE1s... pero drenar\xE1 tu vitalidad
+    si fallas."
+  illustration: {fileID: 0}
+  choices:
+  - choiceLabel: 'Tirar 1d6 (4+: Ganas 1 Reliquia aleatoria | 1-3: Pierdes 10 HP)'
+    goldCost: 0
+    requiresRemovableAbility: 0
+    requiresUpgradeableAbility: 0
+    isDiceGamble: 1
+    minRollForSuccess: 4
+    successOutcome: 6
+    successAmount: 1
+    successSecondaryAmount: 0
+    successResultText: "\xA1El dado brilla con fuego verde! El compartimento secreto
+      del altar revela un tesoro del casino."
+    failOutcome: 4
+    failAmount: 10
+    failSecondaryAmount: 0
+    failResultText: "El dado muestra un n\xFAmero bajo y espinas arcanas brotan del
+      pedestal hiriendo a Kael."
+  - choiceLabel: Recoger las monedas sueltas del borde (+15 Oro) y marcharse
+    goldCost: 0
+    requiresRemovableAbility: 0
+    requiresUpgradeableAbility: 0
+    isDiceGamble: 0
+    minRollForSuccess: 4
+    successOutcome: 1
+    successAmount: 15
+    successSecondaryAmount: 0
+    successResultText: "Decides no tentar al altar y guardas un pu\xF1ado de fichas
+      de oro olvidadas."
+    failOutcome: 4
+    failAmount: 10
+    failSecondaryAmount: 0
+    failResultText: Los dados caen en tu contra y pagas el precio...

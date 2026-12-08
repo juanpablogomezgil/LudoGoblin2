@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -14,9 +15,13 @@ public class RelicHUD : MonoBehaviour
     private RectTransform tooltipPanel;
     private TextMeshProUGUI tooltipText;
     private readonly List<GameObject> spawnedIcons = new List<GameObject>();
+    private readonly Dictionary<string, RectTransform> spawnedRectsById = new Dictionary<string, RectTransform>();
+    private readonly Dictionary<string, Coroutine> activePulsesById = new Dictionary<string, Coroutine>();
+    private bool isSubscribedToManager = false;
 
     private void Start()
     {
+        TrySubscribeToManager();
         EnsureContainerExists();
         EnsureTooltipExists();
         RefreshHUD();
@@ -24,19 +29,27 @@ public class RelicHUD : MonoBehaviour
 
     private void OnEnable()
     {
-        if (RelicManager.Instance != null)
-        {
-            RelicManager.Instance.OnRelicsChanged += RefreshHUD;
-        }
+        TrySubscribeToManager();
     }
 
     private void OnDisable()
     {
-        if (RelicManager.Instance != null)
+        if (isSubscribedToManager && RelicManager.Instance != null)
         {
             RelicManager.Instance.OnRelicsChanged -= RefreshHUD;
+            RelicManager.Instance.OnRelicTriggered -= HandleRelicTriggered;
         }
+        isSubscribedToManager = false;
+        activePulsesById.Clear();
         HideTooltip();
+    }
+
+    private void TrySubscribeToManager()
+    {
+        if (isSubscribedToManager || RelicManager.Instance == null) return;
+        RelicManager.Instance.OnRelicsChanged += RefreshHUD;
+        RelicManager.Instance.OnRelicTriggered += HandleRelicTriggered;
+        isSubscribedToManager = true;
     }
 
     private void EnsureContainerExists()
@@ -115,6 +128,8 @@ public class RelicHUD : MonoBehaviour
             if (go != null) Destroy(go);
         }
         spawnedIcons.Clear();
+        spawnedRectsById.Clear();
+        activePulsesById.Clear();
 
         if (RelicManager.Instance == null) return;
 
@@ -126,7 +141,67 @@ public class RelicHUD : MonoBehaviour
             if (relic == null) continue;
             GameObject slotObj = CreateRelicIconSlot(relic);
             spawnedIcons.Add(slotObj);
+            if (slotObj != null && slotObj.TryGetComponent(out RectTransform rt))
+            {
+                spawnedRectsById[relic.GetId()] = rt;
+            }
         }
+    }
+
+    private void HandleRelicTriggered(RelicSO triggeredRelic)
+    {
+        if (triggeredRelic == null || !isActiveAndEnabled) return;
+
+        string id = triggeredRelic.GetId();
+        if (!spawnedRectsById.TryGetValue(id, out RectTransform targetRt) || targetRt == null)
+        {
+            return;
+        }
+
+        if (activePulsesById.TryGetValue(id, out Coroutine running) && running != null)
+        {
+            StopCoroutine(running);
+            targetRt.localScale = Vector3.one;
+        }
+
+        activePulsesById[id] = StartCoroutine(PulseRelicIconRoutine(id, targetRt, triggeredRelic.rarity));
+    }
+
+    private IEnumerator PulseRelicIconRoutine(string relicId, RectTransform targetRt, RelicRarity rarity)
+    {
+        if (targetRt == null) yield break;
+
+        Image frameImg = targetRt.GetComponent<Image>();
+        Color baseColor = GetRarityFrameColor(rarity);
+        Color flashColor = new Color(1f, 0.90f, 0.30f, 1f);
+
+        const float duration = 0.38f;
+        float elapsed = 0f;
+        while (elapsed < duration && targetRt != null)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / duration);
+            // Curva de pulso: sube rápido a 1.38x y vuelve suavemente a 1.0x
+            float pulse = Mathf.Sin(t * Mathf.PI);
+            float scale = 1f + (0.38f * pulse);
+            targetRt.localScale = new Vector3(scale, scale, 1f);
+
+            if (frameImg != null)
+            {
+                frameImg.color = Color.Lerp(baseColor, flashColor, pulse);
+            }
+            yield return null;
+        }
+
+        if (targetRt != null)
+        {
+            targetRt.localScale = Vector3.one;
+        }
+        if (frameImg != null)
+        {
+            frameImg.color = baseColor;
+        }
+        activePulsesById.Remove(relicId);
     }
 
     private GameObject CreateRelicIconSlot(RelicSO relic)

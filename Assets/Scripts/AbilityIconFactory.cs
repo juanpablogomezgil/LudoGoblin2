@@ -48,10 +48,28 @@ public static class AbilityIconFactory
         return GetOrCreateIcon("sword", DrawSword);
     }
 
+    public static Sprite ResolveDisplayIcon(AbilitySO ability)
+    {
+        if (ability == null) return GetDefaultIcon();
+        if (ability.icon != null && !ability.icon.name.StartsWith("fortuneWheel"))
+        {
+            return ability.icon;
+        }
+        return GetIconForAbility(ability);
+    }
+
     public static Sprite GetDefaultIcon()
     {
         return GetOrCreateIcon("sword", DrawSword);
     }
+
+    public static Sprite GetIntentAttackIcon() => GetOrCreateIcon("sword", DrawSword);
+    public static Sprite GetIntentDefendIcon() => GetOrCreateIcon("shield", DrawShield);
+    public static Sprite GetIntentStatusIcon() => GetOrCreateIcon("intent_skull", DrawSkullIcon);
+    public static Sprite GetIntentAttackStatusIcon() => GetOrCreateIcon("poison", DrawPoisonDagger);
+    public static Sprite GetIntentBuffIcon() => GetOrCreateIcon("intent_crown", DrawCrownBuffIcon);
+    public static Sprite GetIntentStunIcon() => GetOrCreateIcon("intent_stun", DrawStunStarIcon);
+    public static Sprite GetEventDiceIcon() => GetOrCreateIcon("gamble", DrawGambleDice);
 
     private static Sprite GetOrCreateIcon(string key, System.Func<Texture2D> drawFunc)
     {
@@ -373,6 +391,103 @@ public static class AbilityIconFactory
             { 'S', new Color(0.68f, 0.76f, 0.85f, 1f) },
             { 'G', new Color(0.95f, 0.75f, 0.18f, 1f) },
             { 'B', new Color(0.50f, 0.28f, 0.12f, 1f) }
+        };
+        return CreateFromAscii(ascii, pal);
+    }
+
+    // 9. Calavera / Maldición (Intención de Estado Alterado / Élite)
+    private static Texture2D DrawSkullIcon()
+    {
+        string[] ascii = new string[]
+        {
+            "................",
+            "....KKKKKKKK....",
+            "...KWWWWWWWWK...",
+            "..KWWWWWWWWWWK..",
+            "..KWWKKWWKKWWK..",
+            "..KWWKKWWKKWWK..",
+            "..KWWWWKKWWWWK..",
+            "...KWWWWWWWWK...",
+            "....KWKWWKWK....",
+            "....KWKWWKWK....",
+            ".....KKKKKK.....",
+            "....KPPPPPPK....",
+            ".....KPPPPK.....",
+            "................",
+            "................",
+            "................"
+        };
+        var pal = new Dictionary<char, Color>
+        {
+            { '.', Color.clear },
+            { 'K', new Color(0.10f, 0.08f, 0.14f, 1f) },
+            { 'W', new Color(0.92f, 0.90f, 0.96f, 1f) },
+            { 'P', new Color(0.55f, 0.95f, 0.35f, 1f) }
+        };
+        return CreateFromAscii(ascii, pal);
+    }
+
+    // 10. Corona / Buff enemigo
+    private static Texture2D DrawCrownBuffIcon()
+    {
+        string[] ascii = new string[]
+        {
+            "................",
+            "................",
+            "..KK...KK...KK..",
+            ".KYYK.KYYK.KYYK.",
+            ".KYYK.KYYK.KYYK.",
+            ".KYYYKKYYKKYYYK.",
+            "..KYYYYYYYYYYK..",
+            "..KYYRYYYYRYYK..",
+            "..KYYYYYYYYYYK..",
+            "..KGGGGGGGGGGK..",
+            "...KKKKKKKKKK...",
+            "................",
+            "................",
+            "................",
+            "................",
+            "................"
+        };
+        var pal = new Dictionary<char, Color>
+        {
+            { '.', Color.clear },
+            { 'K', new Color(0.12f, 0.08f, 0.05f, 1f) },
+            { 'Y', new Color(1.00f, 0.86f, 0.22f, 1f) },
+            { 'G', new Color(0.85f, 0.58f, 0.12f, 1f) },
+            { 'R', new Color(0.92f, 0.20f, 0.25f, 1f) }
+        };
+        return CreateFromAscii(ascii, pal);
+    }
+
+    // 11. Estrella de Aturdimiento (Stun)
+    private static Texture2D DrawStunStarIcon()
+    {
+        string[] ascii = new string[]
+        {
+            ".......KK.......",
+            "......KYYK......",
+            "......KYYK......",
+            "..KKKKYYYYKKKK..",
+            ".KYYYYWWWWYYYYK.",
+            "..KKKYYYYYYKKK..",
+            "....KYYYYYYK....",
+            "...KYYYYYYYYK...",
+            "...KYYKKKKYYK...",
+            "..KYYK....KYYK..",
+            "..KKK......KKK..",
+            "................",
+            "................",
+            "................",
+            "................",
+            "................"
+        };
+        var pal = new Dictionary<char, Color>
+        {
+            { '.', Color.clear },
+            { 'K', new Color(0.15f, 0.12f, 0.05f, 1f) },
+            { 'Y', new Color(1.00f, 0.90f, 0.20f, 1f) },
+            { 'W', new Color(1.00f, 1.00f, 0.90f, 1f) }
         };
         return CreateFromAscii(ascii, pal);
     }

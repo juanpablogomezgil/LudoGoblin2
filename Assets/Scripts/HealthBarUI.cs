@@ -196,9 +196,12 @@ public class HealthBarUI : MonoBehaviour
         if (nameText != null)
         {
             bool isBoss = linkedEnemy.enemyType == EnemyType.Boss;
+            bool isElite = !isBoss && linkedEnemy.isEliteInstance;
             nameText.text = isBoss
                 ? $"<color=#FF6666><b>[JEFE] {linkedEnemy.enemyName}</b></color>"
-                : $"<color=#FFD700><b>{linkedEnemy.enemyName}</b></color>";
+                : (isElite
+                    ? $"<color=#FFB84D><b>[ÉLITE] {linkedEnemy.enemyName}</b></color>"
+                    : $"<color=#FFD700><b>{linkedEnemy.enemyName}</b></color>");
         }
     }
 

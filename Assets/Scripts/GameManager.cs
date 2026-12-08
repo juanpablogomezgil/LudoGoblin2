@@ -30,11 +30,14 @@ public class LudoGoblinSaveData
     public int gold = 30;
     public int rouletteSegmentCount = 4;
     public bool hasPendingAbilityReward = false;
+    public bool isCurrentEncounterElite = false;
     public List<string> ownedAbilityNames = new List<string>();
+    public List<bool> ownedAbilityUpgraded = new List<bool>();
     public List<int> equippedInventoryIndices = new List<int>();
     public List<string> equippedAbilityNames = new List<string>();
     public List<int> consumableCounts = new List<int>();
     public List<string> activeRelicIds = new List<string>();
+    public string mapStateJson = "";
 }
 
 public class GameManager : MonoBehaviour
@@ -55,6 +58,12 @@ public class GameManager : MonoBehaviour
     public int gold = 30;
     [Range(4, 10)] public int rouletteSegmentCount = 4;
     public bool hasPendingAbilityReward = false;
+    public bool isCurrentEncounterElite = false;
+
+    public Func<string> SerializeMapStateCallback;
+    public Action<string> DeserializeMapStateCallback;
+    public Action OnNewRunStartedCallback;
+    public Action OnCombatNodeCompletedCallback;
 
     [Header("Catálogo, Inventario y Ruleta (Estilo Slay the Spire)")]
     public List<AbilitySO> allAbilitiesCatalog = new List<AbilitySO>();
@@ -515,12 +524,12 @@ public class GameManager : MonoBehaviour
             (a.abilityName.Contains("Escudo") || a.name.Contains("Escudo")));
         if (shieldAbility == null && allAbilitiesCatalog.Count > 0) shieldAbility = allAbilitiesCatalog[0];
 
-        // El jugador empieza con 4 segmentos: 3 de ataque básico y 1 de escudo
+        // El jugador empieza con 4 segmentos: 3 de ataque básico y 1 de escudo (siempre clones en memoria)
         for (int i = 0; i < 3; i++)
         {
-            if (baseAttack != null) ownedAbilities.Add(baseAttack);
+            if (baseAttack != null) ownedAbilities.Add(baseAttack.CreateRuntimeClone());
         }
-        if (shieldAbility != null) ownedAbilities.Add(shieldAbility);
+        if (shieldAbility != null) ownedAbilities.Add(shieldAbility.CreateRuntimeClone());
 
         rouletteSegmentCount = 4;
         for (int i = 0; i < ownedAbilities.Count; i++)
@@ -529,6 +538,101 @@ public class GameManager : MonoBehaviour
         }
 
         SyncEquippedRouletteSize();
+    }
+
+    public List<AbilitySO> GetUpgradeableAbilities()
+    {
+        List<AbilitySO> list = new List<AbilitySO>();
+        foreach (AbilitySO ab in ownedAbilities)
+        {
+            if (ab != null && !ab.isUpgraded)
+            {
+                list.Add(ab);
+            }
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// Mejora una habilidad del inventario/ruleta en tiempo de ejecución sin modificar el asset en disco.
+    /// </summary>
+    public bool UpgradeAbility(AbilitySO targetAbility)
+    {
+        if (targetAbility == null) return false;
+
+        int invIdx = ownedAbilities.IndexOf(targetAbility);
+        if (invIdx < 0)
+        {
+            invIdx = ownedAbilities.FindIndex(a => a != null && !a.isUpgraded && a.GetBaseAbilityName() == targetAbility.GetBaseAbilityName());
+        }
+
+        if (invIdx >= 0)
+        {
+            AbilitySO runtimeInstance = ownedAbilities[invIdx];
+#if UNITY_EDITOR
+            if (UnityEditor.AssetDatabase.Contains(runtimeInstance))
+            {
+                runtimeInstance = runtimeInstance.CreateRuntimeClone();
+                ownedAbilities[invIdx] = runtimeInstance;
+            }
+#endif
+            if (!runtimeInstance.ApplyUpgrade()) return false;
+            targetAbility = runtimeInstance;
+        }
+        else
+        {
+            if (!targetAbility.ApplyUpgrade()) return false;
+        }
+
+        SyncEquippedRouletteSize();
+        RouletteManager rm = FindFirstObjectByType<RouletteManager>();
+        if (rm != null)
+        {
+            rm.playerDeck = new List<AbilitySO>(equippedRouletteAbilities);
+            rm.PopulateSlicesFromDeck();
+        }
+
+        SaveRun();
+        Debug.Log($"[UpgradeSystem] Habilidad mejorada a: {targetAbility.abilityName}");
+        return true;
+    }
+
+    public AbilitySO UpgradeRandomAbility()
+    {
+        List<AbilitySO> candidates = GetUpgradeableAbilities();
+        if (candidates.Count == 0) return null;
+
+        AbilitySO chosen = candidates[UnityEngine.Random.Range(0, candidates.Count)];
+        return UpgradeAbility(chosen) ? chosen : null;
+    }
+
+    /// <summary>
+    /// Elimina una habilidad del inventario/ruleta manteniendo siempre un mínimo de 4 segmentos.
+    /// </summary>
+    public bool RemoveAbilityFromInventory(AbilitySO targetAbility)
+    {
+        if (targetAbility == null || ownedAbilities.Count <= 4) return false;
+
+        int invIdx = ownedAbilities.IndexOf(targetAbility);
+        if (invIdx < 0) return false;
+
+        ownedAbilities.RemoveAt(invIdx);
+        for (int i = equippedInventoryIndices.Count - 1; i >= 0; i--)
+        {
+            if (equippedInventoryIndices[i] == invIdx)
+            {
+                equippedInventoryIndices.RemoveAt(i);
+            }
+            else if (equippedInventoryIndices[i] > invIdx)
+            {
+                equippedInventoryIndices[i]--;
+            }
+        }
+
+        rouletteSegmentCount = Mathf.Clamp(rouletteSegmentCount, 4, Mathf.Min(10, ownedAbilities.Count));
+        SyncEquippedRouletteSize();
+        SaveRun();
+        return true;
     }
 
     public List<int> GetUnequippedInventoryIndices()
@@ -595,7 +699,8 @@ public class GameManager : MonoBehaviour
     {
         if (chosenAbility != null)
         {
-            ownedAbilities.Add(chosenAbility);
+            AbilitySO runtimeClone = chosenAbility.CreateRuntimeClone();
+            ownedAbilities.Add(runtimeClone);
             int newIndex = ownedAbilities.Count - 1;
 
             if (expandSegmentIfPossible && rouletteSegmentCount < 10 && rouletteSegmentCount < ownedAbilities.Count)
@@ -616,11 +721,12 @@ public class GameManager : MonoBehaviour
         InitializeCatalogsIfNeeded();
         currentRoom = 1;
         combatsCompleted = 0;
-        maxRooms = normalCombatsBeforeBoss + 1; // 5 combates normales + 1 Jefe
+        maxRooms = normalCombatsBeforeBoss + 1; // 5 pisos + 1 Jefe
         playerMaxHealth = 100;
         playerCurrentHealth = 100;
         gold = 30;
         hasPendingAbilityReward = false;
+        isCurrentEncounterElite = false;
         currentRewardChoices.Clear();
         ShowEpilogueOnMenu = false;
         currentEncounterEnemy = null;
@@ -635,6 +741,7 @@ public class GameManager : MonoBehaviour
             entry.count = entry.diceData != null ? entry.diceData.startingCount : 0;
         }
 
+        OnNewRunStartedCallback?.Invoke();
         SelectEncounterEnemy(forceReselect: true);
         SaveRun();
     }
@@ -642,6 +749,7 @@ public class GameManager : MonoBehaviour
     public void PrepareQuickCombat()
     {
         InitializeCatalogsIfNeeded();
+        isCurrentEncounterElite = false;
         currentEncounterEnemy = null;
         SelectEncounterEnemy(forceReselect: true);
     }
@@ -649,19 +757,33 @@ public class GameManager : MonoBehaviour
     public void OnCombatVictory(int remainingPlayerHp)
     {
         playerCurrentHealth = Mathf.Clamp(remainingPlayerHp, 1, playerMaxHealth);
-        int goldReward = 25 + (currentRoom * 10);
+        int goldReward = 25 + (currentRoom * 10) + (isCurrentEncounterElite ? 20 : 0);
         gold += goldReward;
 
         bool wasBossEncounter = currentEncounterEnemy != null && currentEncounterEnemy.enemyType == EnemyType.Boss;
+        bool wasEliteEncounter = isCurrentEncounterElite && !wasBossEncounter;
+        isCurrentEncounterElite = false;
         combatsCompleted++;
 
-        if (wasBossEncounter || combatsCompleted > normalCombatsBeforeBoss || currentRoom >= maxRooms)
+        if (wasEliteEncounter)
         {
-            if (wasBossEncounter)
-            {
-                RelicManager.Instance?.RewardBossRelic(includeBossRarity: true);
-            }
-            // ¡Derrotado el Boss tras los 5 combates! Victoria de la partida
+            RelicManager.Instance?.RewardBossRelic(includeBossRarity: false);
+        }
+
+        OnCombatNodeCompletedCallback?.Invoke();
+
+        if (wasBossEncounter)
+        {
+            RelicManager.Instance?.RewardBossRelic(includeBossRarity: true);
+            // ¡Derrotado el Boss! Victoria de la partida
+            DeleteSaveFile();
+            currentEncounterEnemy = null;
+            LastRunEndedInVictory = true;
+            ShowEpilogueOnMenu = true;
+            LoadSceneSafe(MainMenuSceneName, CombatSceneName);
+        }
+        else if (SerializeMapStateCallback == null && (combatsCompleted > normalCombatsBeforeBoss || currentRoom >= maxRooms))
+        {
             DeleteSaveFile();
             currentEncounterEnemy = null;
             LastRunEndedInVictory = true;
@@ -718,19 +840,22 @@ public class GameManager : MonoBehaviour
                 playerMaxHealth = playerMaxHealth,
                 gold = gold,
                 rouletteSegmentCount = rouletteSegmentCount,
-                hasPendingAbilityReward = hasPendingAbilityReward
+                hasPendingAbilityReward = hasPendingAbilityReward,
+                isCurrentEncounterElite = isCurrentEncounterElite,
+                mapStateJson = SerializeMapStateCallback != null ? SerializeMapStateCallback.Invoke() : ""
             };
 
             foreach (AbilitySO ab in ownedAbilities)
             {
-                data.ownedAbilityNames.Add(ab != null ? ab.abilityName : "");
+                data.ownedAbilityNames.Add(ab != null ? ab.GetBaseAbilityName() : "");
+                data.ownedAbilityUpgraded.Add(ab != null && ab.isUpgraded);
             }
 
             data.equippedInventoryIndices.AddRange(equippedInventoryIndices);
 
             foreach (AbilitySO ab in equippedRouletteAbilities)
             {
-                data.equippedAbilityNames.Add(ab != null ? ab.abilityName : "");
+                data.equippedAbilityNames.Add(ab != null ? ab.GetBaseAbilityName() : "");
             }
 
             foreach (ConsumableDiceEntry entry in consumableDiceCatalog)
@@ -772,10 +897,13 @@ public class GameManager : MonoBehaviour
             gold = data.gold;
             rouletteSegmentCount = Mathf.Clamp(data.rouletteSegmentCount, 4, 10);
             hasPendingAbilityReward = data.hasPendingAbilityReward;
+            isCurrentEncounterElite = data.isCurrentEncounterElite;
             if (hasPendingAbilityReward && currentRewardChoices.Count == 0)
             {
                 GenerateAbilityRewardChoices(3);
             }
+
+            DeserializeMapStateCallback?.Invoke(data.mapStateJson);
 
             currentEncounterEnemy = !string.IsNullOrEmpty(data.currentEnemyName)
                 ? allEnemiesCatalog.Find(e => e != null && e.enemyName == data.currentEnemyName)
@@ -789,10 +917,22 @@ public class GameManager : MonoBehaviour
             equippedInventoryIndices.Clear();
             if (data.ownedAbilityNames != null && data.ownedAbilityNames.Count > 0)
             {
-                foreach (string abName in data.ownedAbilityNames)
+                for (int i = 0; i < data.ownedAbilityNames.Count; i++)
                 {
-                    AbilitySO match = allAbilitiesCatalog.Find(a => a.abilityName == abName);
-                    if (match != null) ownedAbilities.Add(match);
+                    string abName = data.ownedAbilityNames[i];
+                    string cleanName = abName != null && abName.EndsWith("+") ? abName.Substring(0, abName.Length - 1).TrimEnd() : abName;
+                    AbilitySO match = allAbilitiesCatalog.Find(a => a != null && (a.GetBaseAbilityName() == cleanName || a.abilityName == cleanName));
+                    if (match != null)
+                    {
+                        AbilitySO clone = match.CreateRuntimeClone();
+                        bool wasUpgraded = (data.ownedAbilityUpgraded != null && i < data.ownedAbilityUpgraded.Count && data.ownedAbilityUpgraded[i])
+                                           || (abName != null && abName.EndsWith("+"));
+                        if (wasUpgraded)
+                        {
+                            clone.ApplyUpgrade();
+                        }
+                        ownedAbilities.Add(clone);
+                    }
                 }
                 if (data.equippedInventoryIndices != null)
                 {
@@ -804,10 +944,13 @@ public class GameManager : MonoBehaviour
                 // Compatibilidad con guardados anteriores
                 foreach (string abName in data.equippedAbilityNames)
                 {
-                    AbilitySO match = allAbilitiesCatalog.Find(a => a.abilityName == abName);
+                    string cleanName = abName != null && abName.EndsWith("+") ? abName.Substring(0, abName.Length - 1).TrimEnd() : abName;
+                    AbilitySO match = allAbilitiesCatalog.Find(a => a != null && (a.GetBaseAbilityName() == cleanName || a.abilityName == cleanName));
                     if (match != null)
                     {
-                        ownedAbilities.Add(match);
+                        AbilitySO clone = match.CreateRuntimeClone();
+                        if (abName != null && abName.EndsWith("+")) clone.ApplyUpgrade();
+                        ownedAbilities.Add(clone);
                         equippedInventoryIndices.Add(ownedAbilities.Count - 1);
                     }
                 }

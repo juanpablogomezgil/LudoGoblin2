@@ -32,9 +32,11 @@ public static class LudoGoblinProjectSetup
             CreateDefaultAbilityAssets();
             CreateDefaultConsumableDiceAssets();
             CreateDefaultRelicAssets();
+            CreateDefaultCasinoEventAssets();
             SyncEnemyAssetsToResourcesFolder();
             SyncConsumableDiceAssetsToResourcesFolder();
             SyncRelicAssetsToResourcesFolder();
+            SyncCasinoEventAssetsToResourcesFolder();
             EnsureBuildSettingsRegistered();
         }
     }
@@ -51,9 +53,11 @@ public static class LudoGoblinProjectSetup
         CreateDefaultAbilityAssets();
         CreateDefaultConsumableDiceAssets();
         CreateDefaultRelicAssets();
+        CreateDefaultCasinoEventAssets();
         SyncEnemyAssetsToResourcesFolder();
         SyncConsumableDiceAssetsToResourcesFolder();
         SyncRelicAssetsToResourcesFolder();
+        SyncCasinoEventAssetsToResourcesFolder();
         EnsureAudioManagerPrefabExists();
 
         string previousScenePath = SceneManager.GetActiveScene().path;
@@ -446,6 +450,19 @@ public static class LudoGoblinProjectSetup
         CreateRelicAssetIfMissing($"{folder}/Relic_EmeraldCrown.asset", "relic_emerald_crown", "Corona de Esmeralda",
             "Al inicio de cada turno de Kael, ganas +4 de Escudo automáticamente.",
             RelicRarity.Boss, RelicTrigger.PlayerTurnStart, 1, RelicEffectType.GainShield, 4, 120);
+
+        // Reliquias de Sinergia con Dados, Ruleta y Consumibles
+        CreateRelicAssetIfMissing($"{folder}/Relic_SmugglerChip.asset", "relic_smuggler_chip", "Ficha de Contrabandista",
+            "Al usar un dado consumible, gana +2 de Oro.",
+            RelicRarity.Common, RelicTrigger.OnConsumableDiceUsed, 1, RelicEffectType.GoldOnConsumableDice, 2, 50);
+
+        CreateRelicAssetIfMissing($"{folder}/Relic_ObsidianLoadedDie.asset", "relic_obsidian_die", "Dado Cargado de Obsidiana",
+            "Cada dado con valor 6 usado en una habilidad inflige +2 de daño extra.",
+            RelicRarity.Rare, RelicTrigger.OnAbilityExecuted, 1, RelicEffectType.ExtraDamagePerSixRolled, 2, 75);
+
+        CreateRelicAssetIfMissing($"{folder}/Relic_CroupierAmulet.asset", "relic_croupier_amulet", "Amuleto del Crupier",
+            "Si la ruleta se detiene en una habilidad que otorga escudo, genera 1 dado estándar (d6) adicional ese turno.",
+            RelicRarity.Rare, RelicTrigger.OnRouletteResult, 1, RelicEffectType.ExtraDiceOnShieldRoulette, 1, 70);
     }
 
     private static void CreateRelicAssetIfMissing(
@@ -507,6 +524,218 @@ public static class LudoGoblinProjectSetup
                 {
                     EditorUtility.CopySerialized(srcRelic, dstRelic);
                     EditorUtility.SetDirty(dstRelic);
+                }
+            }
+        }
+    }
+
+    private static void CreateDefaultCasinoEventAssets()
+    {
+        string folder = "Assets/Scripts/Events";
+        if (!AssetDatabase.IsValidFolder(folder))
+        {
+            AssetDatabase.CreateFolder("Assets/Scripts", "Events");
+        }
+
+        if (!File.Exists($"{folder}/Event_WheelOfSouls.asset"))
+        {
+            CasinoEventSO ev1 = ScriptableObject.CreateInstance<CasinoEventSO>();
+            ev1.eventId = "event_wheel_of_souls";
+            ev1.eventTitle = "El Altar del Dado Carmesí";
+            ev1.narrativeDescription =
+                "En un rincón oscuro del casino encuentras un pedestal de terciopelo con un dado manchado de sangre.\n" +
+                "Una inscripción goblin promete una reliquia prohibida a quien saque 4 o más... pero drenará tu vitalidad si fallas.";
+            ev1.choices = new List<EventChoice>
+            {
+                new EventChoice
+                {
+                    choiceLabel = "Tirar 1d6 (4+: Ganas 1 Reliquia aleatoria | 1-3: Pierdes 10 HP)",
+                    isDiceGamble = true,
+                    minRollForSuccess = 4,
+                    successOutcome = CasinoEventOutcomeType.GrantRandomRelic,
+                    successAmount = 1,
+                    successResultText = "¡El dado brilla con fuego verde! El compartimento secreto del altar revela un tesoro del casino.",
+                    failOutcome = CasinoEventOutcomeType.LoseHP,
+                    failAmount = 10,
+                    failResultText = "El dado muestra un número bajo y espinas arcanas brotan del pedestal hiriendo a Kael."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Recoger las monedas sueltas del borde (+15 Oro) y marcharse",
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.GainGold,
+                    successAmount = 15,
+                    successResultText = "Decides no tentar al altar y guardas un puñado de fichas de oro olvidadas."
+                }
+            };
+            AssetDatabase.CreateAsset(ev1, $"{folder}/Event_WheelOfSouls.asset");
+        }
+
+        if (!File.Exists($"{folder}/Event_GoblinBlacksmith.asset"))
+        {
+            CasinoEventSO ev2 = ScriptableObject.CreateInstance<CasinoEventSO>();
+            ev2.eventId = "event_goblin_blacksmith";
+            ev2.eventTitle = "El Forjador de Ruletas";
+            ev2.narrativeDescription =
+                "Un viejo artesano goblin ofrece templar una de las piezas de tu ruleta mágica.\n" +
+                "«Págame 20 monedas por un trabajo limpio... o juégatelo conmigo a un 1d6», dice riendo.";
+            ev2.choices = new List<EventChoice>
+            {
+                new EventChoice
+                {
+                    choiceLabel = "Pagar 20 Oro: Mejorar 1 habilidad al azar a versión '+'",
+                    goldCost = 20,
+                    requiresUpgradeableAbility = true,
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.UpgradeRandomAbility,
+                    successResultText = "El artesano pule las runas de tu habilidad con maestría impecable."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Apostar gratis 1d6 (4+: Mejora 1 habilidad a '+' | 1-3: Pierdes 10 HP)",
+                    requiresUpgradeableAbility = true,
+                    isDiceGamble = true,
+                    minRollForSuccess = 4,
+                    successOutcome = CasinoEventOutcomeType.UpgradeRandomAbility,
+                    successResultText = "¡Ganaste la apuesta! El goblin refunfuña pero mejora tu habilidad sin cobrarte.",
+                    failOutcome = CasinoEventOutcomeType.LoseHP,
+                    failAmount = 10,
+                    failResultText = "Chispas malditas saltan del yunque al perder la tirada, quemando a Kael."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Seguir adelante sin tocar la ruleta",
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.None,
+                    successResultText = "Te despides del herrero y continúas avanzando por la mazmorra."
+                }
+            };
+            AssetDatabase.CreateAsset(ev2, $"{folder}/Event_GoblinBlacksmith.asset");
+        }
+
+        if (!File.Exists($"{folder}/Event_CardIncinerator.asset"))
+        {
+            CasinoEventSO ev3 = ScriptableObject.CreateInstance<CasinoEventSO>();
+            ev3.eventId = "event_card_incinerator";
+            ev3.eventTitle = "El Purificador de Azar";
+            ev3.narrativeDescription =
+                "Un autómata tragaperras emite llamas violetas capaces de fundir habilidades sobrantes de tu colección para hacer tu ruleta más consistente.";
+            ev3.choices = new List<EventChoice>
+            {
+                new EventChoice
+                {
+                    choiceLabel = "Insertar 15 Oro: Eliminar 1 habilidad básica de tu inventario",
+                    goldCost = 15,
+                    requiresRemovableAbility = true,
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.RemoveAbilityFromDeck,
+                    successResultText = "El autómata incinera la pieza sobrante, afinando las probabilidades de tu ruleta."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Extraer energía vital (+28 Oro a cambio de 8 HP)",
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.GainGoldAndLoseHP,
+                    successAmount = 28,
+                    successSecondaryAmount = 8,
+                    successResultText = "La máquina escupe una lluvia de fichas doradas tras absorber un poco de tu energía."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Descansar junto al calor arcano (+14 HP)",
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.HealHP,
+                    successAmount = 14,
+                    successResultText = "Aprovechas la calma de la sala para vendar tus heridas."
+                }
+            };
+            AssetDatabase.CreateAsset(ev3, $"{folder}/Event_CardIncinerator.asset");
+        }
+
+        if (!File.Exists($"{folder}/Event_HighRollerTable.asset"))
+        {
+            CasinoEventSO ev4 = ScriptableObject.CreateInstance<CasinoEventSO>();
+            ev4.eventId = "event_high_roller_table";
+            ev4.eventTitle = "Mesa VIP de los Tahúres";
+            ev4.narrativeDescription =
+                "Tres fantasmas de antiguos jugadores apuestan dados de platino sobre una mesa flotante.\n" +
+                "Sobre el tapete brilla un codiciado Dado de Hierro Maestro (1d20).";
+            ev4.choices = new List<EventChoice>
+            {
+                new EventChoice
+                {
+                    choiceLabel = "Tirar 1d6 por el Dado Maestro (4+: Ganas Dado Hierro Maestro d20 | 1-3: -12 Oro)",
+                    isDiceGamble = true,
+                    minRollForSuccess = 4,
+                    successOutcome = CasinoEventOutcomeType.GrantMasterIronDice,
+                    successResultText = "¡Tirada magistral! Los espectros aplauden mientras recoges el Dado de Hierro Maestro (1d20).",
+                    failOutcome = CasinoEventOutcomeType.LoseGold,
+                    failAmount = 12,
+                    failResultText = "Los espectros se ríen y se cobran fichas de tu bolsa."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Tirar 1d6 por el Bote de Oro (3+: +35 Oro | 1-2: -10 HP)",
+                    isDiceGamble = true,
+                    minRollForSuccess = 3,
+                    successOutcome = CasinoEventOutcomeType.GainGold,
+                    successAmount = 35,
+                    successResultText = "¡Te llevas el bote acumulado de la mesa!",
+                    failOutcome = CasinoEventOutcomeType.LoseHP,
+                    failAmount = 10,
+                    failResultText = "Un escalofrío espectral atraviesa a Kael al fallar la tirada."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Abandonar la sala VIP sin apostar",
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.None,
+                    successResultText = "Sales con prudencia antes de que los espectros cierren las puertas."
+                }
+            };
+            AssetDatabase.CreateAsset(ev4, $"{folder}/Event_HighRollerTable.asset");
+        }
+    }
+
+    [MenuItem("LudoGoblin/Sincronizar Eventos de Casino a Resources")]
+    public static void SyncCasinoEventAssetsToResourcesFolder()
+    {
+        string sourceFolder = "Assets/Scripts/Events";
+        if (!AssetDatabase.IsValidFolder(sourceFolder)) return;
+
+        if (!AssetDatabase.IsValidFolder("Assets/Resources"))
+        {
+            AssetDatabase.CreateFolder("Assets", "Resources");
+        }
+        string targetFolder = "Assets/Resources/Events";
+        if (!AssetDatabase.IsValidFolder(targetFolder))
+        {
+            AssetDatabase.CreateFolder("Assets/Resources", "Events");
+        }
+
+        string[] guids = AssetDatabase.FindAssets("t:CasinoEventSO", new[] { sourceFolder });
+        foreach (string guid in guids)
+        {
+            string srcPath = AssetDatabase.GUIDToAssetPath(guid);
+            if (string.IsNullOrEmpty(srcPath)) continue;
+
+            string fileName = Path.GetFileName(srcPath);
+            string dstPath = $"{targetFolder}/{fileName}";
+
+            CasinoEventSO srcEv = AssetDatabase.LoadAssetAtPath<CasinoEventSO>(srcPath);
+            if (srcEv == null) continue;
+
+            if (!File.Exists(dstPath))
+            {
+                AssetDatabase.CopyAsset(srcPath, dstPath);
+            }
+            else
+            {
+                CasinoEventSO dstEv = AssetDatabase.LoadAssetAtPath<CasinoEventSO>(dstPath);
+                if (dstEv != null)
+                {
+                    EditorUtility.CopySerialized(srcEv, dstEv);
+                    EditorUtility.SetDirty(dstEv);
                 }
             }
         }

@@ -10,11 +10,21 @@ public class EnemyController : MonoBehaviour
     [Header("Identificación")]
     public string enemyName = "Rey Goblin";
     public EnemyType enemyType = EnemyType.Normal;
+    public bool isEliteInstance = false;
 
     [Header("Estadísticas de Combate")]
     public int baseAttackDamage = 10;
     public int defendShieldAmount = 5;
     public int poisonStacksToApply = 3;
+    public int eliteBonusDamage = 0;
+
+    [Header("Patrones e Intención Anticipada (Slay the Spire)")]
+    [Tooltip("Lista opcional de patrones si no se usa EnemySO.")]
+    public List<EnemyAction> customPatterns = new List<EnemyAction>();
+    [Tooltip("Próxima acción decidida al inicio del turno de Kael.")]
+    public EnemyAction nextPlannedAction;
+
+    public event System.Action<EnemyAction> OnIntentChanged;
 
     [Header("Pesos de IA de Respaldo")]
     [Range(0, 100)] public int attackWeight = 60;
@@ -39,6 +49,46 @@ public class EnemyController : MonoBehaviour
         }
     }
 
+    private void OnEnable()
+    {
+        if (healthSystem == null) healthSystem = GetComponent<HealthSystem>();
+        if (healthSystem != null)
+        {
+            healthSystem.OnHealthChanged += HandleEnemyHealthOrStatusChanged;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (healthSystem != null)
+        {
+            healthSystem.OnHealthChanged -= HandleEnemyHealthOrStatusChanged;
+        }
+    }
+
+    private void HandleEnemyHealthOrStatusChanged()
+    {
+        // Recalcula la UI de intención en vivo si el enemigo recibe Debilidad o Aturdimiento
+        OnIntentChanged?.Invoke(nextPlannedAction);
+    }
+
+    public void ApplyEliteScaling()
+    {
+        if (enemyType == EnemyType.Boss) return;
+        isEliteInstance = true;
+        eliteBonusDamage = 2;
+        if (healthSystem == null) healthSystem = GetComponent<HealthSystem>();
+        if (healthSystem != null)
+        {
+            int scaledHp = Mathf.RoundToInt(healthSystem.MaxHealth * 1.35f);
+            healthSystem.InitializeHealth(scaledHp, scaledHp);
+            if (enemyData != null && enemyData.baseShield > 0)
+            {
+                healthSystem.AddShield(enemyData.baseShield + 2);
+            }
+        }
+    }
+
     /// <summary>
     /// Inicializa y configura al enemigo usando un EnemySO (Nombre, Vida, Movimientos y Prefab SPUM).
     /// </summary>
@@ -49,6 +99,8 @@ public class EnemyController : MonoBehaviour
         enemyData = data;
         enemyName = data.enemyName;
         enemyType = data.enemyType;
+        isEliteInstance = data.enemyType == EnemyType.Elite;
+        eliteBonusDamage = isEliteInstance ? 2 : 0;
 
         if (healthSystem == null) healthSystem = GetComponent<HealthSystem>();
         if (healthSystem != null)
@@ -161,7 +213,92 @@ public class EnemyController : MonoBehaviour
         healthSystem.ProcessEndOfTurnEffects();
     }
 
-    // 4. Selección y ejecución de acción de IA según EnemySO o pesos de respaldo
+    /// <summary>
+    /// Decide por adelantado la próxima acción que ejecutará el enemigo y notifica a EnemyIntentUI.
+    /// </summary>
+    public EnemyAction PlanNextAction()
+    {
+        if (healthSystem != null && healthSystem.IsDead)
+        {
+            nextPlannedAction = null;
+            OnIntentChanged?.Invoke(null);
+            return null;
+        }
+
+        if (enemyData != null && enemyData.moves != null && enemyData.moves.Count > 0)
+        {
+            nextPlannedAction = enemyData.ChooseAction();
+        }
+        else if (customPatterns != null && customPatterns.Count > 0)
+        {
+            int totalW = 0;
+            for (int i = 0; i < customPatterns.Count; i++) totalW += Mathf.Max(1, customPatterns[i].weight);
+            int rollW = Random.Range(0, Mathf.Max(1, totalW));
+            int acc = 0;
+            nextPlannedAction = customPatterns[0];
+            for (int i = 0; i < customPatterns.Count; i++)
+            {
+                acc += Mathf.Max(1, customPatterns[i].weight);
+                if (rollW < acc)
+                {
+                    nextPlannedAction = customPatterns[i];
+                    break;
+                }
+            }
+        }
+        else
+        {
+            int totalWeight = Mathf.Max(1, attackWeight + defendWeight + poisonWeight);
+            int roll = Random.Range(0, totalWeight);
+            if (roll < attackWeight)
+            {
+                nextPlannedAction = new EnemyAction
+                {
+                    actionName = "Ataque Directo",
+                    actionType = EnemyActionType.Attack,
+                    value = baseAttackDamage,
+                    description = "Ataca directamente a Kael."
+                };
+            }
+            else if (roll < attackWeight + defendWeight)
+            {
+                nextPlannedAction = new EnemyAction
+                {
+                    actionName = "Postura Defensiva",
+                    actionType = EnemyActionType.Defend,
+                    value = defendShieldAmount,
+                    description = "Genera Escudo temporal."
+                };
+            }
+            else
+            {
+                nextPlannedAction = new EnemyAction
+                {
+                    actionName = "Toxina Goblin",
+                    actionType = EnemyActionType.Poison,
+                    value = poisonStacksToApply,
+                    poisonStacks = poisonStacksToApply,
+                    description = "Envenena a Kael."
+                };
+            }
+        }
+
+        OnIntentChanged?.Invoke(nextPlannedAction);
+        return nextPlannedAction;
+    }
+
+    public int GetRawActionDamage(EnemyAction action)
+    {
+        int raw = action != null ? action.value : baseAttackDamage;
+        return Mathf.Max(0, raw + eliteBonusDamage);
+    }
+
+    public int GetEffectiveActionDamage(EnemyAction action)
+    {
+        return CalculateWeaknessDamage(GetRawActionDamage(action));
+    }
+
+    // 4. Ejecución de la acción planificada (nextPlannedAction) según Slay the Spire
     public void ExecuteAITurn(HealthSystem playerHealth)
     {
         if (healthSystem == null || healthSystem.IsDead || playerHealth == null || playerHealth.IsDead) return;
@@ -177,30 +314,12 @@ public class EnemyController : MonoBehaviour
             return;
         }
 
-        // Si el enemigo tiene movimientos configurados en su ScriptableObject, elegimos uno
-        if (enemyData != null && enemyData.moves != null && enemyData.moves.Count > 0)
+        if (nextPlannedAction == null)
         {
-            EnemyAction chosenAction = enemyData.ChooseAction();
-            ExecuteAction(chosenAction, playerHealth);
-            return;
+            PlanNextAction();
         }
 
-        // Fallback clásico según pesos si no se usan movimientos de EnemySO
-        int totalWeight = Mathf.Max(1, attackWeight + defendWeight + poisonWeight);
-        int roll = Random.Range(0, totalWeight);
-
-        if (roll < attackWeight)
-        {
-            PerformAttack(playerHealth);
-        }
-        else if (roll < attackWeight + defendWeight)
-        {
-            PerformDefend();
-        }
-        else
-        {
-            PerformPoisonAttack(playerHealth);
-        }
+        ExecuteAction(nextPlannedAction, playerHealth);
     }
 
     public void ExecuteAction(EnemyAction action, HealthSystem playerHealth)
@@ -221,7 +340,7 @@ public class EnemyController : MonoBehaviour
         {
             case EnemyActionType.Attack:
             {
-                int finalDamage = CalculateWeaknessDamage(action.value);
+                int finalDamage = GetEffectiveActionDamage(action);
                 AudioManager.Instance?.PlayAttackSound();
                 LastActionDescription = $"{enemyName} usa {action.actionName} ({finalDamage} de daño).";
                 playerHealth.TakeDamage(finalDamage);
@@ -242,13 +361,23 @@ public class EnemyController : MonoBehaviour
                 break;
             }
             case EnemyActionType.AttackAndPoison:
+            case EnemyActionType.AttackAndStatus:
             {
-                int finalDamage = CalculateWeaknessDamage(action.value);
+                int finalDamage = GetEffectiveActionDamage(action);
                 AudioManager.Instance?.PlayAttackSound();
                 playerHealth.TakeDamage(finalDamage);
-                int stacks = action.poisonStacks > 0 ? action.poisonStacks : 2;
-                playerHealth.ApplyStatusEffect(StatusEffectType.Poison, stacks);
-                LastActionDescription = $"{enemyName} usa {action.actionName} ({finalDamage} daño y +{stacks} Veneno).";
+                int stacks = action.poisonStacks > 0 ? action.poisonStacks : 0;
+                if (stacks > 0)
+                {
+                    playerHealth.ApplyStatusEffect(StatusEffectType.Poison, stacks);
+                }
+                if (action.statusEffects != null && action.statusEffects.Count > 0)
+                {
+                    playerHealth.ApplyStatusEffects(action.statusEffects);
+                }
+                LastActionDescription = stacks > 0
+                    ? $"{enemyName} usa {action.actionName} ({finalDamage} daño y +{stacks} Veneno)."
+                    : $"{enemyName} usa {action.actionName} ({finalDamage} daño y estado alterado).";
                 break;
             }
             case EnemyActionType.Buff:
@@ -262,20 +391,33 @@ public class EnemyController : MonoBehaviour
                 break;
             }
             case EnemyActionType.Debuff:
+            case EnemyActionType.ApplyStatus:
             {
                 AudioManager.Instance?.PlayAttackSound();
+                if (action.poisonStacks > 0)
+                {
+                    playerHealth.ApplyStatusEffect(StatusEffectType.Poison, action.poisonStacks);
+                }
                 if (action.statusEffects != null && action.statusEffects.Count > 0)
                 {
                     playerHealth.ApplyStatusEffects(action.statusEffects);
                 }
-                LastActionDescription = $"{enemyName} usa {action.actionName} para debilitar a Kael.";
+                else if (action.poisonStacks <= 0 && action.value > 0)
+                {
+                    playerHealth.ApplyStatusEffect(StatusEffectType.Weakness, action.value);
+                }
+                LastActionDescription = $"{enemyName} usa {action.actionName} aplicando estado alterado a Kael.";
                 break;
             }
         }
 
         // Aplicar statusEffects complementarios en caso de ataque estándar con efecto
         if (action.statusEffects != null && action.statusEffects.Count > 0 &&
-            action.actionType != EnemyActionType.Buff && action.actionType != EnemyActionType.Debuff)
+            action.actionType != EnemyActionType.Buff &&
+            action.actionType != EnemyActionType.Debuff &&
+            action.actionType != EnemyActionType.ApplyStatus &&
+            action.actionType != EnemyActionType.AttackAndPoison &&
+            action.actionType != EnemyActionType.AttackAndStatus)
         {
             playerHealth.ApplyStatusEffects(action.statusEffects);
         }

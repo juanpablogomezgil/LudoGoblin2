@@ -35,6 +35,7 @@ public class TurnManager : MonoBehaviour
     private GameObject endOfBattlePanel;
     private ConsumableBeltUI consumableBeltUI;
     private RelicHUD relicHUD;
+    private EnemyIntentUI enemyIntentUI;
 
     public int CurrentTurnNumber { get; private set; } = 0;
 
@@ -60,6 +61,12 @@ public class TurnManager : MonoBehaviour
         if (relicHUD == null)
         {
             relicHUD = gameObject.AddComponent<RelicHUD>();
+        }
+
+        enemyIntentUI = FindFirstObjectByType<EnemyIntentUI>();
+        if (enemyIntentUI == null)
+        {
+            enemyIntentUI = gameObject.AddComponent<EnemyIntentUI>();
         }
     }
 
@@ -216,6 +223,16 @@ public class TurnManager : MonoBehaviour
             RelicManager.Instance.TriggerStartCombat(playerHealth, enemyController);
         }
 
+        // Planificar la primera intención del enemigo antes de que el jugador gire la ruleta o tire dados
+        if (enemyController != null)
+        {
+            enemyController.PlanNextAction();
+            if (enemyIntentUI != null)
+            {
+                enemyIntentUI.Initialize(enemyController);
+            }
+        }
+
         if (consumableBeltUI != null)
         {
             consumableBeltUI.Initialize(this, diceManager);
@@ -223,9 +240,10 @@ public class TurnManager : MonoBehaviour
 
         string rivalName = enemyController != null ? enemyController.enemyName : "Enemigo";
         bool isBoss = enemyController != null && enemyController.enemyType == EnemyType.Boss;
+        bool isElite = enemyController != null && !isBoss && enemyController.isEliteInstance;
         int roomNum = GameManager.Instance != null ? GameManager.Instance.currentRoom : 1;
         int maxRooms = GameManager.Instance != null ? GameManager.Instance.maxRooms : 6;
-        string bossTag = isBoss ? " <color=#FF6666>[JEFE]</color>" : "";
+        string bossTag = isBoss ? " <color=#FF6666>[JEFE]</color>" : (isElite ? " <color=#FFB84D>[ÉLITE]</color>" : "");
         SetBannerMessage($"Sala {roomNum}/{maxRooms}{bossTag} — ¡Combate contra {rivalName}!");
         
         yield return new WaitForSeconds(1f);
@@ -258,6 +276,10 @@ public class TurnManager : MonoBehaviour
             if (selectedEnemy != null)
             {
                 enemyController.SetupEnemy(selectedEnemy);
+                if (gm.isCurrentEncounterElite)
+                {
+                    enemyController.ApplyEliteScaling();
+                }
                 if (enemyHealth == null) enemyHealth = enemyController.GetComponent<HealthSystem>();
             }
             else if (enemyHealth != null)
@@ -352,6 +374,13 @@ public class TurnManager : MonoBehaviour
             : "Tu Turno: Arrastra dados a la habilidad o pulsa Finalizar Turno");
         if (endTurnButton != null) endTurnButton.interactable = true;
         if (consumableBeltUI != null) consumableBeltUI.RefreshUI();
+        if (rouletteManager != null && rouletteManager.playableSlots != null)
+        {
+            foreach (AbilitySlot slot in rouletteManager.playableSlots)
+            {
+                if (slot != null) slot.RefreshSlotPreview();
+            }
+        }
     }
 
     // Este método se llama desde el botón "EndTurnButton" en la UI de Unity (OnClick)
@@ -413,6 +442,12 @@ public class TurnManager : MonoBehaviour
 
             // 3. Al finalizar el turno del enemigo decaen sus estados (Stun, Debilidad, Vulnerabilidad)
             enemyController.ProcessEndOfTurnEffects();
+
+            // 4. Planifica por adelantado su siguiente acción para el nuevo turno del jugador
+            if (enemyHealth == null || !enemyHealth.IsDead)
+            {
+                enemyController.PlanNextAction();
+            }
         }
 
         if (EvaluateBattleOutcome()) yield break;
@@ -469,6 +504,7 @@ public class TurnManager : MonoBehaviour
         if (rouletteManager != null) rouletteManager.EnableRouletteButton(false);
         if (diceManager != null) diceManager.ClearDice();
         if (consumableBeltUI != null) consumableBeltUI.RefreshUI();
+        if (enemyIntentUI != null) enemyIntentUI.RefreshIntentDisplay(null);
     }
 
     private void ShowEndOfBattleOverlay(bool victory)
@@ -499,13 +535,15 @@ public class TurnManager : MonoBehaviour
         titleRt.offsetMax = new Vector2(-20f, 0f);
 
         int roomNum = GameManager.Instance != null ? GameManager.Instance.currentRoom : 1;
-        int goldEarned = 25 + (roomNum * 10);
+        bool wasElite = GameManager.Instance != null && GameManager.Instance.isCurrentEncounterElite;
+        int goldEarned = 25 + (roomNum * 10) + (wasElite ? 20 : 0);
+        string eliteBonusText = wasElite ? " + Reliquia de Élite" : "";
 
         TextMeshProUGUI titleTmp = titleObj.GetComponent<TextMeshProUGUI>();
         titleTmp.alignment = TextAlignmentOptions.Center;
         titleTmp.fontSize = 24f;
         titleTmp.text = victory
-            ? $"<color=#66FF66><b>¡SALA {roomNum} SUPERADA!</b></color>\n<size=70%>Recompensa: +{goldEarned} Oro</size>"
+            ? $"<color=#66FF66><b>¡SALA {roomNum} SUPERADA!</b></color>\n<size=70%>Recompensa: +{goldEarned} Oro{eliteBonusText}</size>"
             : "<color=#FF5555><b>HAS CAÍDO EN EL CASINO</b></color>\n<size=70%>Muerte Permanente (Permadeath)</size>";
 
         GameObject btnObj = new GameObject("ContinueButton", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
@@ -532,7 +570,7 @@ public class TurnManager : MonoBehaviour
         btnTmp.fontSize = 20f;
         btnTmp.color = Color.white;
         bool isBoss = enemyController != null && enemyController.enemyType == EnemyType.Boss;
-        btnTmp.text = victory ? (isBoss ? "Reclamar Victoria" : "Ir a Build / Siguiente Sala") : "Continuar";
+        btnTmp.text = victory ? (isBoss ? "Reclamar Victoria" : "Ir al Mapa / Recompensa") : "Continuar";
 
         Button btn = btnObj.GetComponent<Button>();
         btn.onClick.AddListener(() =>

@@ -11,6 +11,29 @@ public class RelicManager : MonoBehaviour
     public List<RelicSO> activeRelics = new List<RelicSO>();
 
     public event Action OnRelicsChanged;
+    public event Action<RelicSO> OnRelicTriggered;
+
+    public void NotifyRelicTriggered(RelicSO relic)
+    {
+        if (relic != null)
+        {
+            OnRelicTriggered?.Invoke(relic);
+        }
+    }
+
+    private void OnEnable()
+    {
+        DiceManager.OnConsumableDiceUsed += HandleConsumableDiceUsed;
+        AbilitySlot.OnAbilityExecuted += HandleAbilityExecuted;
+        RouletteManager.OnRouletteResultSelected += HandleRouletteResultSelected;
+    }
+
+    private void OnDisable()
+    {
+        DiceManager.OnConsumableDiceUsed -= HandleConsumableDiceUsed;
+        AbilitySlot.OnAbilityExecuted -= HandleAbilityExecuted;
+        RouletteManager.OnRouletteResultSelected -= HandleRouletteResultSelected;
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void AutoCreateRelicManager()
@@ -83,6 +106,19 @@ public class RelicManager : MonoBehaviour
 
         EnsureDefaultRelic("relic_silver_tray", "Bandeja de Plata", "Al final del turno, ganas +2 de Escudo por cada dado sin usar.",
             RelicRarity.Rare, RelicTrigger.PlayerTurnEnd, 1, RelicEffectType.ShieldPerUnusedDice, 2, 65);
+
+        // Reliquias de Sinergia con Dados, Ruleta y Consumibles
+        EnsureDefaultRelic("relic_smuggler_chip", "Ficha de Contrabandista",
+            "Al usar un dado consumible, gana +2 de Oro.",
+            RelicRarity.Common, RelicTrigger.OnConsumableDiceUsed, 1, RelicEffectType.GoldOnConsumableDice, 2, 50);
+
+        EnsureDefaultRelic("relic_obsidian_die", "Dado Cargado de Obsidiana",
+            "Cada dado con valor 6 usado en una habilidad inflige +2 de daño extra.",
+            RelicRarity.Rare, RelicTrigger.OnAbilityExecuted, 1, RelicEffectType.ExtraDamagePerSixRolled, 2, 75);
+
+        EnsureDefaultRelic("relic_croupier_amulet", "Amuleto del Crupier",
+            "Si la ruleta se detiene en una habilidad que otorga escudo, genera 1 dado estándar (d6) adicional ese turno.",
+            RelicRarity.Rare, RelicTrigger.OnRouletteResult, 1, RelicEffectType.ExtraDiceOnShieldRoulette, 1, 70);
     }
 
     private void EnsureDefaultRelic(
@@ -251,6 +287,7 @@ public class RelicManager : MonoBehaviour
 
     private void ExecuteReactiveEffect(RelicSO relic, HealthSystem playerHealth, EnemyController targetEnemy, int unusedDiceCount)
     {
+        bool activated = false;
         switch (relic.effectType)
         {
             case RelicEffectType.GainShield:
@@ -258,6 +295,7 @@ public class RelicManager : MonoBehaviour
                 {
                     playerHealth.AddShield(relic.effectValue);
                     Debug.Log($"[Reliquia: {relic.relicName}] Kael gana +{relic.effectValue} de Escudo.");
+                    activated = true;
                 }
                 break;
 
@@ -266,6 +304,7 @@ public class RelicManager : MonoBehaviour
                 {
                     playerHealth.Heal(relic.effectValue);
                     Debug.Log($"[Reliquia: {relic.relicName}] Kael se cura +{relic.effectValue} HP.");
+                    activated = true;
                 }
                 break;
 
@@ -274,6 +313,7 @@ public class RelicManager : MonoBehaviour
                 {
                     targetEnemy.ApplySingleStatusEffect(StatusEffectType.Vulnerability, relic.effectValue);
                     Debug.Log($"[Reliquia: {relic.relicName}] Aplica {relic.effectValue} de Vulnerabilidad a {targetEnemy.enemyName}.");
+                    activated = true;
                 }
                 break;
 
@@ -282,6 +322,7 @@ public class RelicManager : MonoBehaviour
                 {
                     targetEnemy.ApplySingleStatusEffect(StatusEffectType.Poison, relic.effectValue);
                     Debug.Log($"[Reliquia: {relic.relicName}] Aplica {relic.effectValue} de Veneno a {targetEnemy.enemyName}.");
+                    activated = true;
                 }
                 break;
 
@@ -291,9 +332,135 @@ public class RelicManager : MonoBehaviour
                     int totalShield = unusedDiceCount * relic.effectValue;
                     playerHealth.AddShield(totalShield);
                     Debug.Log($"[Reliquia: {relic.relicName}] {unusedDiceCount} dados sin usar -> +{totalShield} de Escudo.");
+                    activated = true;
                 }
                 break;
         }
+
+        if (activated)
+        {
+            NotifyRelicTriggered(relic);
+        }
+    }
+
+    // --- Sinergias con Dados, Ruleta y Consumibles ---
+
+    /// <summary>
+    /// Calcula el daño adicional aportado por reliquias según los valores de dados colocados (ej. Dado Cargado de Obsidiana: +2 por cada 6).
+    /// </summary>
+    public int GetBonusDamageFromDice(int[] diceValues)
+    {
+        if (diceValues == null || diceValues.Length == 0) return 0;
+
+        int sixesCount = 0;
+        for (int i = 0; i < diceValues.Length; i++)
+        {
+            if (diceValues[i] == 6) sixesCount++;
+        }
+        if (sixesCount == 0) return 0;
+
+        int bonusDamage = 0;
+        foreach (RelicSO relic in activeRelics)
+        {
+            if (relic != null && relic.effectType == RelicEffectType.ExtraDamagePerSixRolled && relic.effectValue > 0)
+            {
+                bonusDamage += sixesCount * relic.effectValue;
+            }
+        }
+        return bonusDamage;
+    }
+
+    public int GetPerSixDamageBonusPerDie()
+    {
+        int perSix = 0;
+        foreach (RelicSO relic in activeRelics)
+        {
+            if (relic != null && relic.effectType == RelicEffectType.ExtraDamagePerSixRolled && relic.effectValue > 0)
+            {
+                perSix += relic.effectValue;
+            }
+        }
+        return perSix;
+    }
+
+    private void HandleConsumableDiceUsed(ConsumableDiceSO usedDice)
+    {
+        foreach (RelicSO relic in activeRelics)
+        {
+            if (relic == null) continue;
+            if (relic.trigger == RelicTrigger.OnConsumableDiceUsed || relic.effectType == RelicEffectType.GoldOnConsumableDice)
+            {
+                if (relic.effectType == RelicEffectType.GoldOnConsumableDice && relic.effectValue > 0 && GameManager.Instance != null)
+                {
+                    GameManager.Instance.gold += relic.effectValue;
+                    AudioManager.Instance?.PlayShopBuySound();
+                    Debug.Log($"[Reliquia: {relic.relicName}] Dado consumible usado -> +{relic.effectValue} de Oro (Total: {GameManager.Instance.gold}).");
+                    NotifyRelicTriggered(relic);
+                }
+            }
+        }
+    }
+
+    private void HandleAbilityExecuted(AbilitySO executedAbility, int[] diceUsed)
+    {
+        if (diceUsed == null || diceUsed.Length == 0) return;
+
+        int sixesCount = 0;
+        for (int i = 0; i < diceUsed.Length; i++)
+        {
+            if (diceUsed[i] == 6) sixesCount++;
+        }
+
+        if (sixesCount <= 0) return;
+
+        foreach (RelicSO relic in activeRelics)
+        {
+            if (relic == null) continue;
+            if (relic.effectType == RelicEffectType.ExtraDamagePerSixRolled && relic.effectValue > 0)
+            {
+                Debug.Log($"[Reliquia: {relic.relicName}] ¡{sixesCount} dado(s) con valor 6! (+{sixesCount * relic.effectValue} de daño extra).");
+                NotifyRelicTriggered(relic);
+            }
+        }
+    }
+
+    private void HandleRouletteResultSelected(AbilitySO selectedAbility)
+    {
+        if (selectedAbility == null || !selectedAbility.GrantsShield()) return;
+
+        DiceManager dm = FindFirstObjectByType<DiceManager>();
+        if (dm == null) return;
+
+        foreach (RelicSO relic in activeRelics)
+        {
+            if (relic == null) continue;
+            if (relic.effectType == RelicEffectType.ExtraDiceOnShieldRoulette && relic.effectValue > 0)
+            {
+                dm.GrantExtraDiceForCurrentTurn(relic.effectValue);
+                Debug.Log($"[Reliquia: {relic.relicName}] Ruleta en habilidad de Escudo ({selectedAbility.abilityName}) -> +{relic.effectValue} dado(s) d6 adicional(es).");
+                NotifyRelicTriggered(relic);
+            }
+        }
+    }
+
+    public RelicSO GrantRandomRelic(bool includeBossRarity = false)
+    {
+        InitializeCatalogIfNeeded();
+        List<RelicSO> pool = allRelicsCatalog.FindAll(r =>
+            r != null &&
+            !HasRelic(r) &&
+            (includeBossRarity || r.rarity != RelicRarity.Boss));
+
+        if (pool.Count == 0)
+        {
+            pool = allRelicsCatalog.FindAll(r => r != null && !HasRelic(r));
+        }
+        if (pool.Count == 0) return null;
+
+        RelicSO chosen = pool[UnityEngine.Random.Range(0, pool.Count)];
+        AddRelic(chosen);
+        NotifyRelicTriggered(chosen);
+        return chosen;
     }
 
     // --- Recompensas de Jefe y Tienda ---

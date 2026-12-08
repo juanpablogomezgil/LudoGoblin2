@@ -13,7 +13,10 @@ public enum RelicTrigger
     PlayerTurnStart,
     PassiveDuringTurn,
     PlayerTurnEnd,
-    OnSpecificTurn
+    OnSpecificTurn,
+    OnConsumableDiceUsed,
+    OnAbilityExecuted,
+    OnRouletteResult
 }
 
 public enum RelicEffectType
@@ -25,7 +28,10 @@ public enum RelicEffectType
     ApplyVulnerabilityToEnemy,
     ApplyPoisonToEnemy,
     HealPlayer,
-    ShieldPerUnusedDice
+    ShieldPerUnusedDice,
+    GoldOnConsumableDice,
+    ExtraDamagePerSixRolled,
+    ExtraDiceOnShieldRoulette
 }
 
 [CreateAssetMenu(fileName = "NewRelic", menuName = "LudoGoblin/Relic")]

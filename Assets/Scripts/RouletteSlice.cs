@@ -43,9 +43,7 @@ public class RouletteSlice : MonoBehaviour
         assignedAbility = ability;
         if (ability != null)
         {
-            // Asigna el icono temático pixel-art representativo de la habilidad/arma
-            Sprite weaponIcon = AbilityIconFactory.GetIconForAbility(ability);
-            ability.icon = weaponIcon;
+            Sprite weaponIcon = AbilityIconFactory.ResolveDisplayIcon(ability);
 
             if (sliceIcon != null)
             {
@@ -60,9 +58,10 @@ public class RouletteSlice : MonoBehaviour
         EnsureLabelExists();
         if (sliceLabel != null && ability != null)
         {
-            string shortName = string.IsNullOrEmpty(ability.abilityName) ? ability.name : ability.abilityName;
-            if (shortName.Length > 8) shortName = shortName.Substring(0, 8);
-            sliceLabel.text = $"<b>{shortName}</b>";
+            string baseName = ability.GetBaseAbilityName();
+            if (baseName.Length > 8) baseName = baseName.Substring(0, 8);
+            string plusSuffix = ability.isUpgraded ? "<color=#55FF66>+</color>" : "";
+            sliceLabel.text = $"<b>{baseName}{plusSuffix}</b>";
             sliceLabel.transform.rotation = Quaternion.identity;
         }
     }

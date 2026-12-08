@@ -1,30 +1,52 @@
 using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using TMPro;
 
-public class AbilitySlot : MonoBehaviour, IDropHandler
+public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IPointerExitHandler
 {
+    // Evento desacoplado que se dispara cuando se completa y ejecuta una habilidad con sus dados
+    public static event System.Action<AbilitySO, int[]> OnAbilityExecuted;
+
     [Header("Habilidad Asignada")]
-    public AbilitySO abilityData; 
+    public AbilitySO abilityData;
     public Image abilityIcon;
     public TextMeshProUGUI slotInfoText;
 
     [Header("Conexión de Combate")]
     [Tooltip("El enemigo que recibirá el daño de esta habilidad")]
-    public EnemyController targetEnemy; 
+    public EnemyController targetEnemy;
     public HealthSystem playerHealth;
     public TurnManager turnManager;
 
     private bool isUsed = false; // Controla si la ranura ya se activó este turno
-    private List<DiceDraggable> slottedDice = new List<DiceDraggable>();
+    private bool isImpossibleCurrentTable = false;
+    private bool isHovering = false;
+    private readonly List<DiceDraggable> slottedDice = new List<DiceDraggable>();
     private Image backgroundPanelImage;
+    private Outline slotOutline;
     private Image displayedAbilityIcon;
+
+    private Canvas mainCanvas;
+    private RectTransform tooltipPanel;
+    private TextMeshProUGUI tooltipText;
+    private HealthSystem subscribedEnemyHealth;
+    private bool isSubscribedEvents = false;
 
     private void Awake()
     {
         backgroundPanelImage = GetComponent<Image>();
+        slotOutline = GetComponent<Outline>();
+        if (slotOutline == null)
+        {
+            slotOutline = gameObject.AddComponent<Outline>();
+            slotOutline.effectDistance = new Vector2(2f, -2f);
+        }
+
+        mainCanvas = GetComponentInParent<Canvas>();
+        if (mainCanvas == null) mainCanvas = FindFirstObjectByType<Canvas>();
 
         if (turnManager == null)
         {
@@ -43,12 +65,59 @@ public class AbilitySlot : MonoBehaviour, IDropHandler
 
         EnsureInfoTextExists();
         EnsureAbilityIconImageExists();
+        EnsureTooltipExists();
+    }
+
+    private void Start()
+    {
+        SubscribeCombatEvents();
+        RefreshSlotPreview();
+    }
+
+    private void OnEnable()
+    {
+        SubscribeCombatEvents();
+    }
+
+    private void OnDisable()
+    {
+        UnsubscribeCombatEvents();
+        HideTooltip();
+    }
+
+    private void SubscribeCombatEvents()
+    {
+        if (isSubscribedEvents) return;
+
+        if (turnManager == null) turnManager = FindFirstObjectByType<TurnManager>();
+        if (targetEnemy == null && turnManager != null) targetEnemy = turnManager.enemyController;
+        if (playerHealth == null && turnManager != null) playerHealth = turnManager.playerHealth;
+
+        DiceManager.OnDicePoolChanged += RefreshSlotPreview;
+        if (playerHealth != null) playerHealth.OnHealthChanged += RefreshSlotPreview;
+
+        subscribedEnemyHealth = targetEnemy != null ? targetEnemy.GetComponent<HealthSystem>() : null;
+        if (subscribedEnemyHealth != null)
+        {
+            subscribedEnemyHealth.OnHealthChanged += RefreshSlotPreview;
+        }
+
+        isSubscribedEvents = true;
+    }
+
+    private void UnsubscribeCombatEvents()
+    {
+        if (!isSubscribedEvents) return;
+
+        DiceManager.OnDicePoolChanged -= RefreshSlotPreview;
+        if (playerHealth != null) playerHealth.OnHealthChanged -= RefreshSlotPreview;
+        if (subscribedEnemyHealth != null) subscribedEnemyHealth.OnHealthChanged -= RefreshSlotPreview;
+        subscribedEnemyHealth = null;
+        isSubscribedEvents = false;
     }
 
     private void EnsureAbilityIconImageExists()
     {
-        // Si abilityIcon no está asignado o apunta al mismo Image del fondo del panel,
-        // creamos/recuperamos un sub-objeto específico a la izquierda para mostrar el icono del ScriptableObject.
         if (abilityIcon != null && abilityIcon.gameObject != gameObject)
         {
             displayedAbilityIcon = abilityIcon;
@@ -89,8 +158,6 @@ public class AbilitySlot : MonoBehaviour, IDropHandler
 
     private void EnsureInfoTextExists()
     {
-        // IMPORTANTE: Desactivar el HorizontalLayoutGroup que tenía AbilitySlot en SampleScene
-        // porque aplastaba el ancho del texto a 0px causando una columna vertical de letras.
         if (TryGetComponent(out HorizontalLayoutGroup hlg))
         {
             hlg.enabled = false;
@@ -119,11 +186,11 @@ public class AbilitySlot : MonoBehaviour, IDropHandler
             rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = new Vector2(44f, 0f);
-            rt.sizeDelta = new Vector2(410f, 105f);
+            rt.sizeDelta = new Vector2(414f, 108f);
         }
 
         slotInfoText.alignment = TextAlignmentOptions.Center;
-        slotInfoText.fontSize = 18f;
+        slotInfoText.fontSize = 17.5f;
         slotInfoText.color = Color.white;
         slotInfoText.raycastTarget = false;
     }
@@ -135,6 +202,7 @@ public class AbilitySlot : MonoBehaviour, IDropHandler
         slottedDice.Clear();
         abilityData = null;
         isUsed = false;
+        isImpossibleCurrentTable = false;
 
         if (backgroundPanelImage == null) backgroundPanelImage = GetComponent<Image>();
         if (backgroundPanelImage != null)
@@ -143,12 +211,18 @@ public class AbilitySlot : MonoBehaviour, IDropHandler
             backgroundPanelImage.color = new Color(0.14f, 0.12f, 0.20f, 0.94f);
         }
 
+        if (slotOutline != null)
+        {
+            slotOutline.effectColor = new Color(0.45f, 0.35f, 0.65f, 0.45f);
+        }
+
         if (displayedAbilityIcon != null)
         {
             displayedAbilityIcon.sprite = null;
             displayedAbilityIcon.enabled = false;
         }
 
+        HideTooltip();
         UpdateSlotLabel();
     }
 
@@ -161,18 +235,12 @@ public class AbilitySlot : MonoBehaviour, IDropHandler
         abilityData = newAbility;
         isUsed = false;
 
-        if (backgroundPanelImage == null) backgroundPanelImage = GetComponent<Image>();
-        if (backgroundPanelImage != null)
-        {
-            backgroundPanelImage.sprite = null;
-            backgroundPanelImage.color = new Color(0.16f, 0.12f, 0.26f, 0.96f);
-        }
-
         if (displayedAbilityIcon != null)
         {
-            if (newAbility != null && newAbility.icon != null)
+            Sprite resolvedIcon = newAbility != null ? AbilityIconFactory.ResolveDisplayIcon(newAbility) : null;
+            if (resolvedIcon != null)
             {
-                displayedAbilityIcon.sprite = newAbility.icon;
+                displayedAbilityIcon.sprite = resolvedIcon;
                 displayedAbilityIcon.type = Image.Type.Simple;
                 displayedAbilityIcon.preserveAspect = true;
                 displayedAbilityIcon.color = Color.white;
@@ -185,7 +253,88 @@ public class AbilitySlot : MonoBehaviour, IDropHandler
             }
         }
 
+        RefreshSlotPreview();
+    }
+
+    public void RefreshSlotPreview()
+    {
+        if (abilityData == null)
+        {
+            UpdateSlotLabel();
+            return;
+        }
+
+        bool isPlayerTurn = turnManager != null && turnManager.state == BattleState.PlayerTurn;
+        DiceManager dm = turnManager != null && turnManager.diceManager != null
+            ? turnManager.diceManager
+            : FindFirstObjectByType<DiceManager>();
+
+        if (!isUsed && isPlayerTurn && dm != null)
+        {
+            isImpossibleCurrentTable = !dm.CanCompleteAbility(abilityData, GetCurrentSlottedValues());
+        }
+        else
+        {
+            isImpossibleCurrentTable = false;
+        }
+
+        ApplyVisualFrameState();
         UpdateSlotLabel();
+
+        if (isHovering && tooltipPanel != null && tooltipPanel.gameObject.activeSelf)
+        {
+            tooltipText.text = BuildDetailedSlotTooltip();
+            ResizeTooltipToFit();
+        }
+    }
+
+    private void ApplyVisualFrameState()
+    {
+        if (backgroundPanelImage == null) backgroundPanelImage = GetComponent<Image>();
+        if (backgroundPanelImage != null)
+        {
+            backgroundPanelImage.sprite = null;
+            if (isUsed)
+            {
+                backgroundPanelImage.color = new Color(0.14f, 0.32f, 0.18f, 0.94f);
+            }
+            else if (isImpossibleCurrentTable)
+            {
+                // Estado visual sutil sin bloquear la ranura (por si el jugador invoca un consumible o reliquia)
+                backgroundPanelImage.color = new Color(0.22f, 0.12f, 0.15f, 0.88f);
+            }
+            else
+            {
+                backgroundPanelImage.color = new Color(0.16f, 0.12f, 0.26f, 0.96f);
+            }
+        }
+
+        if (slotOutline != null)
+        {
+            if (isUsed)
+            {
+                slotOutline.effectColor = new Color(0.35f, 0.90f, 0.45f, 0.85f);
+            }
+            else if (isImpossibleCurrentTable)
+            {
+                slotOutline.effectColor = new Color(0.92f, 0.42f, 0.32f, 0.72f);
+            }
+            else if (abilityData != null && abilityData.isUpgraded)
+            {
+                slotOutline.effectColor = new Color(0.40f, 0.95f, 0.55f, 0.85f);
+            }
+            else
+            {
+                slotOutline.effectColor = new Color(0.75f, 0.60f, 0.98f, 0.55f);
+            }
+        }
+
+        if (displayedAbilityIcon != null && displayedAbilityIcon.enabled)
+        {
+            displayedAbilityIcon.color = isImpossibleCurrentTable && !isUsed
+                ? new Color(0.75f, 0.70f, 0.72f, 0.72f)
+                : Color.white;
+        }
     }
 
     public void OnDrop(PointerEventData eventData)
@@ -204,7 +353,6 @@ public class AbilitySlot : MonoBehaviour, IDropHandler
             slottedDice.Add(droppedDice);
             AudioManager.Instance?.PlayDicePlace();
 
-            // Hacemos que este dado sea "transparente" al ratón para que no bloquee los siguientes dados
             if (droppedDice.TryGetComponent(out CanvasGroup cg))
             {
                 cg.blocksRaycasts = false;
@@ -220,16 +368,15 @@ public class AbilitySlot : MonoBehaviour, IDropHandler
             }
             else if (slottedDice.Count >= abilityData.maxDiceSlots || abilityData.IsImpossibleToComplete(currentValues))
             {
-                // Si la ranura está llena o ya se pasó del límite máximo, devolvemos todos los dados
                 ReturnAllSlottedDice();
                 Debug.Log($"Jugada no válida para {abilityData.abilityName}. Dados devueltos al Dadopool.");
-                UpdateSlotLabel();
+                RefreshSlotPreview();
             }
             else
             {
-                // Aún faltan dados para completar una habilidad multi-dado
                 droppedDice.gameObject.SetActive(false);
-                UpdateSlotLabel();
+                DiceManager.NotifyDicePoolChanged();
+                RefreshSlotPreview();
             }
         }
     }
@@ -239,7 +386,7 @@ public class AbilitySlot : MonoBehaviour, IDropHandler
         int[] currentValues = new int[slottedDice.Count];
         for (int i = 0; i < slottedDice.Count; i++)
         {
-            currentValues[i] = slottedDice[i].diceValue;
+            currentValues[i] = slottedDice[i] != null ? slottedDice[i].diceValue : 0;
         }
         return currentValues;
     }
@@ -257,37 +404,62 @@ public class AbilitySlot : MonoBehaviour, IDropHandler
             dice.ReturnToOriginalPosition();
         }
         slottedDice.Clear();
+        DiceManager.NotifyDicePoolChanged();
+    }
+
+    /// <summary>
+    /// Calcula el daño antes de Vulnerabilidad (para pasar a ReceiveAttack) y el daño final real tras Vulnerabilidad (para previsualización UI).
+    /// </summary>
+    private void ComputeDamageBreakdown(int[] diceValues, out int rawUnmodifiedDamage, out int preVulnerabilityDamage, out int finalPreviewDamage)
+    {
+        rawUnmodifiedDamage = abilityData != null ? abilityData.CalculateDamage(diceValues) : 0;
+        int relicDiceBonus = RelicManager.Instance != null ? RelicManager.Instance.GetBonusDamageFromDice(diceValues) : 0;
+
+        int totalBeforeDebuffs = rawUnmodifiedDamage + relicDiceBonus;
+        if (totalBeforeDebuffs <= 0)
+        {
+            preVulnerabilityDamage = 0;
+            finalPreviewDamage = 0;
+            return;
+        }
+
+        preVulnerabilityDamage = totalBeforeDebuffs;
+        if (playerHealth != null && playerHealth.HasStatusEffect(StatusEffectType.Weakness))
+        {
+            preVulnerabilityDamage = Mathf.Max(1, Mathf.RoundToInt(preVulnerabilityDamage * 0.75f));
+        }
+
+        finalPreviewDamage = preVulnerabilityDamage;
+        HealthSystem enemyHp = targetEnemy != null ? targetEnemy.Health : null;
+        if (enemyHp != null && enemyHp.HasStatusEffect(StatusEffectType.Vulnerability))
+        {
+            finalPreviewDamage = Mathf.RoundToInt(finalPreviewDamage * 1.5f);
+        }
     }
 
     private void ExecuteAbility(int[] finalDiceValues)
     {
-        string displayName = string.IsNullOrEmpty(abilityData.abilityName) ? abilityData.name : abilityData.abilityName;
+        string displayName = abilityData.GetDisplayName(richText: false);
         Debug.Log($"¡Éxito! Ejecutando {displayName}");
 
         if (playerHealth == null && turnManager != null) playerHealth = turnManager.playerHealth;
         if (targetEnemy == null && turnManager != null) targetEnemy = turnManager.enemyController;
 
-        // Animación de ataque de Kael
         if (playerHealth != null && playerHealth.unitAnimator != null)
         {
             playerHealth.unitAnimator.SetTrigger("2_Attack");
         }
 
-        // 1. Daño y Estados Alterados al Enemigo
+        // 1. Daño (incluyendo bonos de reliquias como Dado Cargado de Obsidiana y Debilidad) y Estados Alterados
         if (targetEnemy != null)
         {
-            int finalDamage = abilityData.CalculateDamage(finalDiceValues);
-            if (finalDamage > 0)
+            ComputeDamageBreakdown(finalDiceValues, out _, out int preVulnDamage, out _);
+            if (preVulnDamage > 0)
             {
-                if (playerHealth != null && playerHealth.HasStatusEffect(StatusEffectType.Weakness))
-                {
-                    finalDamage = Mathf.Max(1, Mathf.RoundToInt(finalDamage * 0.75f));
-                    Debug.Log($"[Debilidad] El daño de Kael se reduce un 25% a {finalDamage}.");
-                }
                 AudioManager.Instance?.PlayAttackSound();
-                targetEnemy.ReceiveAttack(finalDamage);
+                targetEnemy.ReceiveAttack(preVulnDamage);
             }
-            
+
             if (abilityData.statusEffects != null && abilityData.statusEffects.Count > 0)
             {
                 targetEnemy.ApplyStatusEffects(abilityData.statusEffects);
@@ -318,16 +490,99 @@ public class AbilitySlot : MonoBehaviour, IDropHandler
             dice.gameObject.SetActive(false);
         }
 
+        // 4. Notificar evento desacoplado de ejecución de habilidad (RelicManager, sinergias, HUD pulse)
+        OnAbilityExecuted?.Invoke(abilityData, finalDiceValues);
+        DiceManager.NotifyDicePoolChanged();
+
         isUsed = true;
-        if (backgroundPanelImage == null) backgroundPanelImage = GetComponent<Image>();
-        if (backgroundPanelImage != null) backgroundPanelImage.color = new Color(0.14f, 0.32f, 0.18f, 0.94f);
+        isImpossibleCurrentTable = false;
+        ApplyVisualFrameState();
         UpdateSlotLabel();
 
-        // 4. Comprobar si el enemigo ha muerto tras ejecutar la habilidad
+        // 5. Comprobar si el enemigo ha muerto tras ejecutar la habilidad
         if (turnManager != null)
         {
             turnManager.EvaluateBattleOutcome();
         }
+    }
+
+    private string BuildLiveEffectSummary()
+    {
+        if (abilityData == null) return "";
+
+        int[] currentDice = GetCurrentSlottedValues();
+        List<string> parts = new List<string>();
+
+        bool hasPlayerWeakness = playerHealth != null && playerHealth.HasStatusEffect(StatusEffectType.Weakness);
+        bool hasEnemyVuln = targetEnemy != null && targetEnemy.Health != null && targetEnemy.Health.HasStatusEffect(StatusEffectType.Vulnerability);
+        int perSixBonus = RelicManager.Instance != null ? RelicManager.Instance.GetPerSixDamageBonusPerDie() : 0;
+
+        // Previsualización dinámica de Daño (verde si buffado, rojo si nerfeado)
+        if (abilityData.DealsDamage() || (currentDice.Length > 0 && RelicManager.Instance != null && RelicManager.Instance.GetBonusDamageFromDice(currentDice) > 0))
+        {
+            ComputeDamageBreakdown(currentDice, out int rawDmg, out _, out int previewDmg);
+            float mult = (hasPlayerWeakness ? 0.75f : 1f) * (hasEnemyVuln ? 1.5f : 1f);
+
+            string colorHex = "#FFB870";
+            if (previewDmg > rawDmg || mult > 1.01f) colorHex = "#55FF66";
+            else if (previewDmg < rawDmg || mult < 0.99f) colorHex = "#FF5555";
+
+            if (abilityData.useDiceValueAsDamage && slottedDice.Count < abilityData.maxDiceSlots)
+            {
+                string multTag = Mathf.Abs(mult - 1f) > 0.01f ? $"×{mult:0.##}" : "";
+                if (previewDmg > 0)
+                    parts.Add($"Daño: <color={colorHex}><b>{previewDmg} + Dados{multTag}</b></color>");
+                else
+                    parts.Add($"Daño: <color={colorHex}><b>Dados{multTag}</b></color>");
+            }
+            else
+            {
+                parts.Add($"Daño: <color={colorHex}><b>{previewDmg}</b></color>");
+            }
+
+            if (perSixBonus > 0 && slottedDice.Count == 0)
+            {
+                parts.Add($"<color=#55FF66>(+{perSixBonus}/6)</color>");
+            }
+        }
+
+        // Previsualización de Curación
+        if (abilityData.healAmount > 0 || abilityData.useDiceValueAsHeal)
+        {
+            int previewHeal = abilityData.CalculateHeal(currentDice);
+            if (abilityData.useDiceValueAsHeal && slottedDice.Count < abilityData.maxDiceSlots)
+                parts.Add(previewHeal > 0 ? $"Cura: <color=#77FF99><b>{previewHeal}+Dados</b></color>" : "Cura: <color=#77FF99><b>Dados</b></color>");
+            else
+                parts.Add($"Cura: <color=#77FF99><b>{previewHeal} HP</b></color>");
+        }
+
+        // Previsualización de Escudo
+        if (abilityData.GrantsShield())
+        {
+            int previewShield = abilityData.CalculateShield(currentDice);
+            if (abilityData.useDiceValueAsShield && slottedDice.Count < abilityData.maxDiceSlots)
+                parts.Add(previewShield > 0 ? $"Escudo: <color=#66CCFF><b>{previewShield}+Dados</b></color>" : "Escudo: <color=#66CCFF><b>Dados</b></color>");
+            else
+                parts.Add($"Escudo: <color=#66CCFF><b>+{previewShield}</b></color>");
+        }
+
+        if (abilityData.statusEffects != null)
+        {
+            foreach (var ef in abilityData.statusEffects)
+            {
+                string efName = ef.effectType switch
+                {
+                    StatusEffectType.Poison => "Veneno",
+                    StatusEffectType.Vulnerability => "Vuln.",
+                    StatusEffectType.Weakness => "Debil.",
+                    StatusEffectType.Stun => "Aturdir",
+                    _ => ef.effectType.ToString()
+                };
+                parts.Add($"+{ef.durationOrStacks} {efName}");
+            }
+        }
+
+        return parts.Count > 0 ? string.Join(" | ", parts) : abilityData.description;
     }
 
     private void UpdateSlotLabel()
@@ -340,30 +595,183 @@ public class AbilitySlot : MonoBehaviour, IDropHandler
             return;
         }
 
-        string title = string.IsNullOrEmpty(abilityData.abilityName) ? abilityData.name : abilityData.abilityName;
+        string title = abilityData.GetDisplayName(richText: true);
         string reqText = abilityData.GetRequirementSummary();
-        string effectText = abilityData.GetEffectSummary();
+        string liveEffectText = BuildLiveEffectSummary();
 
         if (isUsed)
         {
-            slotInfoText.text = $"<color=#66FF66><b>[OK] {title} ¡EJECUTADA!</b></color>\n<size=80%>{effectText}\nPulsa 'FINALIZAR TURNO' abajo a la derecha</size>";
+            slotInfoText.text = $"<color=#66FF66><b>[OK] {title} ¡EJECUTADA!</b></color>\n<size=80%>{abilityData.GetEffectSummary()}\nPulsa 'FINALIZAR TURNO' abajo a la derecha</size>";
             return;
         }
+
+        string bottomHint = isImpossibleCurrentTable
+            ? "<size=76%><color=#FF9977>⚠ Sin dados válidos en mesa (usa dado consumible o finaliza turno)</color></size>"
+            : "<size=76%><color=#DDDDDD>>> Arrastra aquí tus dados desde la mesa inferior <<</color></size>";
 
         if (slottedDice.Count > 0)
         {
             int partialSum = abilityData.GetDiceSum(GetCurrentSlottedValues());
+            string partialHint = isImpossibleCurrentTable
+                ? $"<color=#FF9977><b>Suma: {partialSum} ({slottedDice.Count}/{abilityData.maxDiceSlots}) — Sin dados en mesa para completar</b></color>"
+                : $"<color=#FFE066><b>Suma actual: {partialSum} ({slottedDice.Count}/{abilityData.maxDiceSlots} dados) — ¡Arrastra otro dado!</b></color>";
+
             slotInfoText.text =
-                $"<color=#FFD700><b>{title}</b></color> — <color=#88EEFF>{effectText}</color>\n" +
-                $"<size=82%>{reqText}</size>\n" +
-                $"<color=#FFE066><b>Suma actual: {partialSum} ({slottedDice.Count}/{abilityData.maxDiceSlots} dados) — ¡Arrastra otro dado!</b></color>";
+                $"<color=#FFD700><b>{title}</b></color> — {liveEffectText}\n" +
+                $"<size=80%><color=#88EEFF>{reqText}</color></size>\n" +
+                $"<size=82%>{partialHint}</size>";
         }
         else
         {
             slotInfoText.text =
-                $"<color=#FFD700><b>HABILIDAD ACTIVA: {title}</b></color>\n" +
-                $"<size=82%><color=#88EEFF>{reqText}</color>   |   <color=#FFB870>{effectText}</color></size>\n" +
-                $"<size=78%><color=#DDDDDD>>> Arrastra aquí tus dados desde la mesa inferior <<</color></size>";
+                $"<color=#FFD700><b>HABILIDAD: {title}</b></color>\n" +
+                $"<size=80%><color=#88EEFF>{reqText}</color>  |  {liveEffectText}</size>\n" +
+                bottomHint;
         }
+    }
+
+    // --- Tooltip Flotante Detallado (Hover) ---
+
+    private void EnsureTooltipExists()
+    {
+        if (tooltipPanel != null) return;
+        if (mainCanvas == null) mainCanvas = GetComponentInParent<Canvas>();
+        if (mainCanvas == null) mainCanvas = FindFirstObjectByType<Canvas>();
+        if (mainCanvas == null) return;
+
+        GameObject tipObj = new GameObject("AbilitySlotTooltip", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Outline));
+        tipObj.transform.SetParent(mainCanvas.transform, false);
+        tipObj.transform.SetAsLastSibling();
+
+        tooltipPanel = tipObj.GetComponent<RectTransform>();
+        tooltipPanel.anchorMin = new Vector2(0.5f, 0.5f);
+        tooltipPanel.anchorMax = new Vector2(0.5f, 0.5f);
+        tooltipPanel.pivot = new Vector2(0f, 0.5f);
+        tooltipPanel.sizeDelta = new Vector2(360f, 170f);
+
+        Image bg = tipObj.GetComponent<Image>();
+        bg.color = new Color(0.07f, 0.06f, 0.11f, 0.97f);
+        bg.raycastTarget = false;
+
+        Outline outline = tipObj.GetComponent<Outline>();
+        outline.effectColor = new Color(0.65f, 0.52f, 0.95f, 0.80f);
+
+        GameObject txtObj = new GameObject("TooltipText", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+        txtObj.transform.SetParent(tipObj.transform, false);
+        RectTransform txtRt = txtObj.GetComponent<RectTransform>();
+        txtRt.anchorMin = Vector2.zero;
+        txtRt.anchorMax = Vector2.one;
+        txtRt.offsetMin = new Vector2(12f, 10f);
+        txtRt.offsetMax = new Vector2(-12f, -10f);
+
+        tooltipText = txtObj.GetComponent<TextMeshProUGUI>();
+        tooltipText.alignment = TextAlignmentOptions.TopLeft;
+        tooltipText.fontSize = 14f;
+        tooltipText.color = Color.white;
+        tooltipText.textWrappingMode = TextWrappingModes.Normal;
+        tooltipText.raycastTarget = false;
+
+        tooltipPanel.gameObject.SetActive(false);
+    }
+
+    public void OnPointerEnter(PointerEventData eventData)
+    {
+        isHovering = true;
+        if (abilityData == null) return;
+        ShowTooltip();
+    }
+
+    public void OnPointerExit(PointerEventData eventData)
+    {
+        isHovering = false;
+        HideTooltip();
+    }
+
+    private void ShowTooltip()
+    {
+        EnsureTooltipExists();
+        if (tooltipPanel == null || abilityData == null || mainCanvas == null) return;
+
+        tooltipText.text = BuildDetailedSlotTooltip();
+        ResizeTooltipToFit();
+
+        tooltipPanel.gameObject.SetActive(true);
+        tooltipPanel.SetAsLastSibling();
+
+        RectTransform slotRt = GetComponent<RectTransform>();
+        Vector3[] corners = new Vector3[4];
+        slotRt.GetWorldCorners(corners);
+        Vector3 rightCenterWorld = (corners[2] + corners[3]) * 0.5f;
+
+        RectTransform canvasRt = mainCanvas.GetComponent<RectTransform>();
+        Camera cam = mainCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : mainCanvas.worldCamera;
+        Vector2 screenPt = RectTransformUtility.WorldToScreenPoint(cam, rightCenterWorld);
+        if (RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRt, screenPt, cam, out Vector2 localPos))
+        {
+            float halfH = tooltipPanel.sizeDelta.y * 0.5f;
+            float maxX = (canvasRt.rect.width * 0.5f) - tooltipPanel.sizeDelta.x - 14f;
+            localPos.x = Mathf.Min(localPos.x + 14f, maxX);
+            localPos.y = Mathf.Clamp(localPos.y, -(canvasRt.rect.height * 0.5f) + halfH + 12f, (canvasRt.rect.height * 0.5f) - halfH - 12f);
+            tooltipPanel.anchoredPosition = localPos;
+        }
+    }
+
+    private void ResizeTooltipToFit()
+    {
+        if (tooltipPanel == null || tooltipText == null) return;
+        float preferredH = Mathf.Clamp(tooltipText.GetPreferredValues(tooltipText.text, 336f, 0f).y + 24f, 110f, 320f);
+        tooltipPanel.sizeDelta = new Vector2(360f, preferredH);
+    }
+
+    private void HideTooltip()
+    {
+        if (tooltipPanel != null)
+        {
+            tooltipPanel.gameObject.SetActive(false);
+        }
+    }
+
+    private string BuildDetailedSlotTooltip()
+    {
+        if (abilityData == null) return "";
+
+        StringBuilder sb = new StringBuilder();
+        sb.AppendLine($"<color=#FFD700><b>{abilityData.GetDisplayName(richText: true)}</b></color>");
+        sb.AppendLine($"<color=#88EEFF>{abilityData.GetRequirementSummary()}</color>");
+        if (!string.IsNullOrEmpty(abilityData.description))
+        {
+            sb.AppendLine($"<color=#E6E6E6>{abilityData.description}</color>");
+        }
+
+        sb.AppendLine($"\n<b>Efecto actual:</b> {BuildLiveEffectSummary()}");
+
+        bool hasPlayerWeakness = playerHealth != null && playerHealth.HasStatusEffect(StatusEffectType.Weakness);
+        bool hasEnemyVuln = targetEnemy != null && targetEnemy.Health != null && targetEnemy.Health.HasStatusEffect(StatusEffectType.Vulnerability);
+        int perSix = RelicManager.Instance != null ? RelicManager.Instance.GetPerSixDamageBonusPerDie() : 0;
+
+        if (hasPlayerWeakness || hasEnemyVuln || perSix > 0)
+        {
+            sb.AppendLine("\n<size=90%><b>Modificadores activos:</b>");
+            if (hasEnemyVuln) sb.AppendLine("• <color=#55FF66>Vulnerabilidad enemiga: +50% daño final</color>");
+            if (hasPlayerWeakness) sb.AppendLine("• <color=#FF5555>Debilidad en Kael: -25% daño infligido</color>");
+            if (perSix > 0) sb.AppendLine($"• <color=#55FF66>Dado Cargado de Obsidiana: +{perSix} daño por cada 6</color>");
+            sb.Append("</size>");
+        }
+
+        if (isImpossibleCurrentTable && !isUsed)
+        {
+            sb.AppendLine("\n<color=#FF9977><size=88%>⚠ Con los dados actuales en mesa no se puede completar el requisito. Puedes invocar un dado consumible especial.</size></color>");
+        }
+
+        if (abilityData.statusEffects != null && abilityData.statusEffects.Count > 0)
+        {
+            foreach (StatusEffect se in abilityData.statusEffects)
+            {
+                if (se.durationOrStacks <= 0) continue;
+                sb.AppendLine($"\n<size=86%>{StatusEffectHUD.GetStatusTooltipText(se.effectType, se.durationOrStacks)}</size>");
+            }
+        }
+
+        return sb.ToString().TrimEnd();
     }
 }
