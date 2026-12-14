@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.UI;
 using System.Collections.Generic;
 
 public class DiceManager : MonoBehaviour
@@ -16,6 +17,18 @@ public class DiceManager : MonoBehaviour
     // Lista fundamental para rastrear qué dados están en la mesa y poder destruirlos
     private List<GameObject> activeDice = new List<GameObject>();
     private int pendingTurnBonusDice = 0;
+
+    private void OnEnable()
+    {
+        OnDicePoolChanged += RefreshDiceHotkeyBadges;
+        KeybindManager.OnKeybindsChanged += RefreshDiceHotkeyBadges;
+    }
+
+    private void OnDisable()
+    {
+        OnDicePoolChanged -= RefreshDiceHotkeyBadges;
+        KeybindManager.OnKeybindsChanged -= RefreshDiceHotkeyBadges;
+    }
 
     public static void NotifyDicePoolChanged()
     {
@@ -144,19 +157,113 @@ public class DiceManager : MonoBehaviour
     public void UsePoisonDiceSuperior() { SpawnDice(12, SpecialDiceBonusType.PoisonEnemy, "Veneno d12"); OnConsumableDiceUsed?.Invoke(null); }
 
     /// <summary>
+    /// Devuelve los dados activos actualmente disponibles en el Dadopool ordenados estrictamente de izquierda a derecha.
+    /// </summary>
+    public List<DiceDraggable> GetAvailableTableDiceOrderedLeftToRight()
+    {
+        List<DiceDraggable> ordered = new List<DiceDraggable>();
+        if (diceSpawnArea is RectTransform areaRt)
+        {
+            LayoutRebuilder.ForceRebuildLayoutImmediate(areaRt);
+        }
+
+        for (int i = activeDice.Count - 1; i >= 0; i--)
+        {
+            if (activeDice[i] == null)
+            {
+                activeDice.RemoveAt(i);
+            }
+        }
+
+        foreach (GameObject diceObj in activeDice)
+        {
+            if (diceObj == null || !diceObj.activeInHierarchy) continue;
+            if (diceSpawnArea != null && diceObj.transform.parent != diceSpawnArea) continue;
+            if (diceObj.transform.parent != null && diceObj.transform.parent.TryGetComponent<AbilitySlot>(out _)) continue;
+            if (diceObj.TryGetComponent(out DiceDraggable draggable))
+            {
+                ordered.Add(draggable);
+            }
+        }
+
+        ordered.Sort((a, b) =>
+        {
+            float ax = a.transform.position.x;
+            float bx = b.transform.position.x;
+            if (Mathf.Abs(ax - bx) > 0.01f)
+            {
+                return ax.CompareTo(bx);
+            }
+            return a.transform.GetSiblingIndex().CompareTo(b.transform.GetSiblingIndex());
+        });
+
+        return ordered;
+    }
+
+    /// <summary>
+    /// Actualiza las etiquetas rápidas [1]..[9] de izquierda a derecha sobre los dados del Dadopool.
+    /// </summary>
+    public void RefreshDiceHotkeyBadges()
+    {
+        List<DiceDraggable> ordered = GetAvailableTableDiceOrderedLeftToRight();
+        HashSet<DiceDraggable> onTable = new HashSet<DiceDraggable>(ordered);
+
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            if (i < KeybindManager.MaxDiceHotkeys)
+            {
+                string keyLabel = KeybindManager.GetFormattedKey(KeybindManager.GetDiceAction(i));
+                ordered[i].SetHotkeyHint(keyLabel);
+            }
+            else
+            {
+                ordered[i].SetHotkeyHint("");
+            }
+        }
+
+        foreach (GameObject diceObj in activeDice)
+        {
+            if (diceObj == null) continue;
+            if (diceObj.TryGetComponent(out DiceDraggable draggable) && !onTable.Contains(draggable))
+            {
+                draggable.SetHotkeyHint("");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Borra permanentemente del Dadopool los dados ya consumidos al ejecutar una habilidad en este turno.
+    /// </summary>
+    public void RemoveAndDestroyUsedDice(IList<DiceDraggable> usedDice)
+    {
+        if (usedDice == null || usedDice.Count == 0) return;
+
+        for (int i = 0; i < usedDice.Count; i++)
+        {
+            DiceDraggable die = usedDice[i];
+            if (die == null) continue;
+            activeDice.Remove(die.gameObject);
+            Destroy(die.gameObject);
+        }
+
+        if (diceSpawnArea is RectTransform areaRt)
+        {
+            LayoutRebuilder.ForceRebuildLayoutImmediate(areaRt);
+        }
+
+        OnDicePoolChanged?.Invoke();
+    }
+
+    /// <summary>
     /// Devuelve los valores de todos los dados disponibles actualmente en la mesa (no encajados en una AbilitySlot).
     /// </summary>
     public List<int> GetAvailableTableDiceValues()
     {
         List<int> values = new List<int>();
-        foreach (GameObject diceObj in activeDice)
+        List<DiceDraggable> ordered = GetAvailableTableDiceOrderedLeftToRight();
+        foreach (DiceDraggable draggable in ordered)
         {
-            if (diceObj == null || !diceObj.activeInHierarchy) continue;
-            if (diceObj.transform.parent != null && diceObj.transform.parent.TryGetComponent<AbilitySlot>(out _))
-            {
-                continue;
-            }
-            if (diceObj.TryGetComponent(out DiceDraggable draggable))
+            if (draggable != null)
             {
                 values.Add(draggable.diceValue);
             }

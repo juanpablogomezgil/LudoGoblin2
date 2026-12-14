@@ -15,11 +15,11 @@ public static class AbilityIconFactory
 
         string name = (ability.abilityName ?? ability.name ?? "").ToLowerInvariant();
 
-        if (name.Contains("escudo") || name.Contains("defensa") || name.Contains("férreo") || name.Contains("ferreo"))
+        if (name.Contains("escudo") || name.Contains("defensa") || name.Contains("férreo") || name.Contains("ferreo") || name.Contains("bastión") || name.Contains("bastion") || name.Contains("espejo"))
         {
             return GetOrCreateIcon("shield", DrawShield);
         }
-        if (name.Contains("fuego") || name.Contains("bola") || name.Contains("flama") || name.Contains("fire"))
+        if (name.Contains("fuego") || name.Contains("bola") || name.Contains("flama") || name.Contains("fire") || name.Contains("pacto") || name.Contains("carmesí") || name.Contains("carmesi"))
         {
             return GetOrCreateIcon("fireball", DrawFireball);
         }
@@ -27,7 +27,7 @@ public static class AbilityIconFactory
         {
             return GetOrCreateIcon("potion", DrawPotion);
         }
-        if (name.Contains("veneno") || name.Contains("toxina") || name.Contains("daga") || name.Contains("poison"))
+        if (name.Contains("veneno") || name.Contains("toxina") || name.Contains("tóxico") || name.Contains("toxico") || name.Contains("catalizador") || name.Contains("daga") || name.Contains("poison"))
         {
             return GetOrCreateIcon("poison", DrawPoisonDagger);
         }
@@ -35,11 +35,19 @@ public static class AbilityIconFactory
         {
             return GetOrCreateIcon("hammer", DrawWarHammer);
         }
-        if (name.Contains("doble") || name.Contains("double") || name.Contains("dual"))
+        if (name.Contains("doble") || name.Contains("double") || name.Contains("dual") || name.Contains("tormenta"))
         {
             return GetOrCreateIcon("dual_swords", DrawDualSwords);
         }
-        if (name.Contains("apuesta") || name.Contains("letal") || name.Contains("dado") || name.Contains("gamble"))
+        if (name.Contains("pareja") || name.Contains("real") || name.Contains("corona"))
+        {
+            return GetOrCreateIcon("intent_crown", DrawCrownBuffIcon);
+        }
+        if (name.Contains("rusa") || name.Contains("calavera"))
+        {
+            return GetOrCreateIcon("intent_skull", DrawSkullIcon);
+        }
+        if (name.Contains("apuesta") || name.Contains("letal") || name.Contains("dado") || name.Contains("gamble") || name.Contains("truco") || name.Contains("crupier"))
         {
             return GetOrCreateIcon("gamble", DrawGambleDice);
         }

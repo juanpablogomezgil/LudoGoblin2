@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5811aa6796b6ef4418c766fdf3822ea4, type: 3}
+  m_Name: ParejaReal
+  m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
+  abilityName: Pareja Real
+  description: 'Coloca 2 dados del mismo valor: inflige 12 + suma de dados, gana
+    +5 Escudo y Aturde 1 turno.'
+  icon: {fileID: 0}
+  requirement: 6
+  targetValue: 2
+  maxDiceSlots: 2
+  useDiceValueAsDamage: 1
+  baseDamageAmount: 12
+  useDiceValueAsHeal: 0
+  healAmount: 0
+  useDiceValueAsShield: 0
+  shieldAmount: 5
+  statusEffects:
+  - effectType: 1
+    durationOrStacks: 1
+  addCurrentShieldToDamage: 0
+  damagePerEnemyPoisonStack: 0
+  bonusDiceGrantedOnExecute: 0
+  lifestealFromDamage: 0
+  isUpgraded: 0
+  upgradedVersion: {fileID: 0}
+  upgradeTargetValueDelta: 1
+  upgradeDamageBonus: 3
+  upgradeHealBonus: 3
+  upgradeShieldBonus: 3
+  upgradeStatusStacksBonus: 1
+  baseAbilityName: 

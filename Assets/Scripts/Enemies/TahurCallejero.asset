@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4a28d9f36057447da42b7019e8cca89e, type: 3}
+  m_Name: TahurCallejero
+  m_EditorClassIdentifier: Assembly-CSharp::EnemySO
+  enemyName: "Tah\xFAr Callejero"
+  enemyType: 0
+  maxHealth: 26
+  baseShield: 0
+  moves:
+  - actionName: Lanzamiento de Ficha
+    actionType: 0
+    value: 7
+    poisonStacks: 0
+    statusEffects: []
+    weight: 50
+    animationTrigger: 2_Attack
+    description: "Lanza fichas afiladas por 7 de da\xF1o."
+  - actionName: Trampa de Manga
+    actionType: 7
+    value: 5
+    poisonStacks: 0
+    statusEffects:
+    - effectType: 2
+      durationOrStacks: 1
+    weight: 30
+    animationTrigger: 2_Attack
+    description: "Inflige 5 de da\xF1o y aplica 1 de Debilidad."
+  - actionName: "Finta R\xE1pida"
+    actionType: 1
+    value: 5
+    poisonStacks: 0
+    statusEffects: []
+    weight: 20
+    animationTrigger: 2_Attack
+    description: Se cubre ganando +5 de Escudo.
+  SPUM: {fileID: 1803688132455973106, guid: 58c6a9c70ecc5fb47b3c54f8f5f39916, type: 3}

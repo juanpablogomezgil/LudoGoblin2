@@ -193,10 +193,16 @@ public class CasinoEventSO : ScriptableObject
             case CasinoEventOutcomeType.GrantRandomConsumableDice:
                 if (gm.consumableDiceCatalog.Count > 0)
                 {
-                    int idx = UnityEngine.Random.Range(0, gm.consumableDiceCatalog.Count);
-                    gm.consumableDiceCatalog[idx].count++;
+                    int diceCount = Mathf.Max(1, amount);
+                    List<string> gainedNames = new List<string>();
+                    for (int n = 0; n < diceCount; n++)
+                    {
+                        int idx = UnityEngine.Random.Range(0, gm.consumableDiceCatalog.Count);
+                        gm.consumableDiceCatalog[idx].count++;
+                        gainedNames.Add(gm.consumableDiceCatalog[idx].DisplayName);
+                    }
                     AudioManager.Instance?.PlaySpecialDiceUseSound();
-                    mechanicalSummary = $"<color=#88EEFF>+1 {gm.consumableDiceCatalog[idx].DisplayName}</color>";
+                    mechanicalSummary = $"<color=#88EEFF>+{string.Join(", +", gainedNames)}</color>";
                 }
                 break;
 

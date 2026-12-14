@@ -25,6 +25,7 @@ public class RoomNode
 [Serializable]
 public class RunMapSaveState
 {
+    public int currentFloor = 1;
     public List<RoomNode> nodes = new List<RoomNode>();
     public int activeNodeId = -1;
     public int lastCompletedNodeId = -1;
@@ -36,9 +37,12 @@ public class RunMapManager : MonoBehaviour
 {
     public static RunMapManager Instance { get; private set; }
 
-    public const int TotalFloors = 6; // Pisos 0..4 + Piso 5 (Rey Goblin Brujo)
+    public const int TotalDungeonFloors = 3; // 3 Pisos en total (se avanza de piso al derrotar al Boss)
+    public const int StagesPerFloor = 6;     // 5 salas por piso + Sala 6 (Jefe del Piso)
+    public const int TotalFloors = StagesPerFloor;
 
-    [Header("Estado del Mapa de la Run")]
+    [Header("Estado del Mapa de la Run (3 Pisos)")]
+    public int currentFloor = 1;
     public List<RoomNode> nodes = new List<RoomNode>();
     public int activeNodeId = -1;
     public int lastCompletedNodeId = -1;
@@ -88,8 +92,34 @@ public class RunMapManager : MonoBehaviour
         if (GameManager.Instance == null) return;
         GameManager.Instance.SerializeMapStateCallback = SerializeMapState;
         GameManager.Instance.DeserializeMapStateCallback = DeserializeMapState;
-        GameManager.Instance.OnNewRunStartedCallback = GenerateNewMap;
+        GameManager.Instance.OnNewRunStartedCallback = StartNewThreeFloorRun;
         GameManager.Instance.OnCombatNodeCompletedCallback = CompleteActiveNode;
+        GameManager.Instance.OnFloorAdvancedCallback = AdvanceToFloor;
+    }
+
+    public static string GetFloorSubtitle(int floor)
+    {
+        return floor switch
+        {
+            1 => "Salones Bajos",
+            2 => "Bóvedas VIP",
+            3 => "Trono del Rey Goblin",
+            _ => $"Nivel {floor}"
+        };
+    }
+
+    public void StartNewThreeFloorRun()
+    {
+        currentFloor = 1;
+        visitedEventIds.Clear();
+        GenerateMapForFloor(1);
+    }
+
+    public void AdvanceToFloor(int nextFloor)
+    {
+        currentFloor = Mathf.Clamp(nextFloor, 1, TotalDungeonFloors);
+        GenerateMapForFloor(currentFloor);
+        Debug.Log($"[RunMapManager] ¡Avanzando al Piso {currentFloor}/{TotalDungeonFloors} ({GetFloorSubtitle(currentFloor)})!");
     }
 
     public void InitializeEventsCatalogIfNeeded()
@@ -288,45 +318,293 @@ public class RunMapManager : MonoBehaviour
             };
             allEventsCatalog.Add(ev4);
         }
+
+        if (!allEventsCatalog.Exists(e => e != null && e.GetId() == "event_mercury_fountain"))
+        {
+            CasinoEventSO ev5 = ScriptableObject.CreateInstance<CasinoEventSO>();
+            ev5.name = "Event_MercuryFountain";
+            ev5.eventId = "event_mercury_fountain";
+            ev5.eventTitle = "La Fuente de Mercurio";
+            ev5.narrativeDescription =
+                "En el centro de una rotonda silenciosa brota mercurio encantado de una estatua de gárgola.\n" +
+                "Los gladiadores del casino aseguran que beber de ella fortalece el cuerpo para siempre... si sobrevives al trago.";
+            ev5.choices = new List<EventChoice>
+            {
+                new EventChoice
+                {
+                    choiceLabel = "Beber de la copa dorada 1d6 (3+: +12 Vida Máxima | 1-2: -9 HP)",
+                    isDiceGamble = true,
+                    minRollForSuccess = 3,
+                    successOutcome = CasinoEventOutcomeType.IncreaseMaxHP,
+                    successAmount = 12,
+                    successResultText = "¡Un calor plateado recorre tus venas fortaleciendo tu vitalidad máxima!",
+                    failOutcome = CasinoEventOutcomeType.LoseHP,
+                    failAmount = 9,
+                    failResultText = "El mercurio resulta demasiado pesado y te provoca una fuerte quemadura interna."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Lavar tus heridas con cautela (+20 HP)",
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.HealHP,
+                    successAmount = 20,
+                    successResultText = "El vapor arcano cierra tus heridas sin correr riesgos innecesarios."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Recoger las monedas del fondo (+18 Oro)",
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.GainGold,
+                    successAmount = 18,
+                    successResultText = "Rescatas un puñado de fichas hundidas por apostadores supersticiosos."
+                }
+            };
+            allEventsCatalog.Add(ev5);
+        }
+
+        if (!allEventsCatalog.Exists(e => e != null && e.GetId() == "event_goblin_loan_shark"))
+        {
+            CasinoEventSO ev6 = ScriptableObject.CreateInstance<CasinoEventSO>();
+            ev6.name = "Event_GoblinLoanShark";
+            ev6.eventId = "event_goblin_loan_shark";
+            ev6.eventTitle = "El Prestamista de Terciopelo";
+            ev6.narrativeDescription =
+                "Tras una ventanilla de barrotes dorados, un banquero goblin te ofrece crédito instantáneo o estuches cerrados de dados especiales.";
+            ev6.choices = new List<EventChoice>
+            {
+                new EventChoice
+                {
+                    choiceLabel = "Firmar pagaré de sangre (+45 Oro a cambio de -12 HP)",
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.GainGoldAndLoseHP,
+                    successAmount = 45,
+                    successSecondaryAmount = 12,
+                    successResultText = "Estampas tu firma con una gota de sangre y recibes una bolsa repleta de oro."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Pagar 18 Oro: Recibir +2 Dados Consumibles aleatorios",
+                    goldCost = 18,
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.GrantRandomConsumableDice,
+                    successAmount = 2,
+                    successResultText = "Abres el estuche lacrado y guardas dos dados especiales en tu cinturón."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Rechazar sus condiciones y continuar",
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.None,
+                    successResultText = "Ignoras la sonrisa del banquero y sigues tu camino."
+                }
+            };
+            allEventsCatalog.Add(ev6);
+        }
+
+        if (!allEventsCatalog.Exists(e => e != null && e.GetId() == "event_mirror_roulette"))
+        {
+            CasinoEventSO ev7 = ScriptableObject.CreateInstance<CasinoEventSO>();
+            ev7.name = "Event_MirrorRoulette";
+            ev7.eventId = "event_mirror_roulette";
+            ev7.eventTitle = "La Galería de los Espejos";
+            ev7.narrativeDescription =
+                "Tu reflejo en un espejo alto sostiene una versión radiante de tu propia ruleta mágica y te reta a sincronizar el giro.";
+            ev7.choices = new List<EventChoice>
+            {
+                new EventChoice
+                {
+                    choiceLabel = "Sincronizar giro con 1d6 (4+: Mejora 1 habilidad a '+' | 1-3: -12 Oro)",
+                    requiresUpgradeableAbility = true,
+                    isDiceGamble = true,
+                    minRollForSuccess = 4,
+                    successOutcome = CasinoEventOutcomeType.UpgradeRandomAbility,
+                    successResultText = "¡El reflejo se funde con tu ruleta y potencia una de tus habilidades!",
+                    failOutcome = CasinoEventOutcomeType.LoseGold,
+                    failAmount = 12,
+                    failResultText = "Tu reflejo sonríe y arrebata varias monedas de tu bolsa a través del cristal."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Ofrecer 25 Oro al espejo: Obtener 1 Reliquia aleatoria",
+                    goldCost = 25,
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.GrantRandomRelic,
+                    successAmount = 1,
+                    successResultText = "Las monedas atraviesan la superficie líquida y emerge una reliquia encantada."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Tomar un fragmento de cristal (+1 Dado Consumible aleatorio)",
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.GrantRandomConsumableDice,
+                    successAmount = 1,
+                    successResultText = "El cristal se condensa en un dado consumible listo para el combate."
+                }
+            };
+            allEventsCatalog.Add(ev7);
+        }
+
+        if (!allEventsCatalog.Exists(e => e != null && e.GetId() == "event_poison_alchemist"))
+        {
+            CasinoEventSO ev8 = ScriptableObject.CreateInstance<CasinoEventSO>();
+            ev8.name = "Event_PoisonAlchemist";
+            ev8.eventId = "event_poison_alchemist";
+            ev8.eventTitle = "Destilería Clandestina";
+            ev8.narrativeDescription =
+                "Oculto tras máquinas averiadas descubres el laboratorio de un alquimista que destila toxinas y tónicos para los guardias de élite.";
+            ev8.choices = new List<EventChoice>
+            {
+                new EventChoice
+                {
+                    choiceLabel = "Beber tónico experimental 1d6 (3+: +10 Vida Máxima | 1-2: -10 HP)",
+                    isDiceGamble = true,
+                    minRollForSuccess = 3,
+                    successOutcome = CasinoEventOutcomeType.IncreaseMaxHP,
+                    successAmount = 10,
+                    successResultText = "¡El brebaje vigoriza tu constitución permanentemente!",
+                    failOutcome = CasinoEventOutcomeType.LoseHP,
+                    failAmount = 10,
+                    failResultText = "Toses humo verdoso cuando la mezcla resulta ser un lote inestable."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Saquear dados alquímicos (+2 Dados Consumibles aleatorios)",
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.GrantRandomConsumableDice,
+                    successAmount = 2,
+                    successResultText = "Encuentras un par de dados impregnados de magia alquímica sobre la mesa."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Vender reactivos sobrantes (+20 Oro)",
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.GainGold,
+                    successAmount = 20,
+                    successResultText = "Cambias los frascos intactos por veinte monedas de oro en el mercado negro."
+                }
+            };
+            allEventsCatalog.Add(ev8);
+        }
+
+        if (!allEventsCatalog.Exists(e => e != null && e.GetId() == "event_double_lock_chest"))
+        {
+            CasinoEventSO ev9 = ScriptableObject.CreateInstance<CasinoEventSO>();
+            ev9.name = "Event_DoubleLockChest";
+            ev9.eventId = "event_double_lock_chest";
+            ev9.eventTitle = "El Cofre de Doble Cerradura";
+            ev9.narrativeDescription =
+                "Un arcón acorazado de la cámara del tesoro yace sin vigilancia. Tiene un cajón auxiliar abierto y un compartimento real protegido con agujas.";
+            ev9.choices = new List<EventChoice>
+            {
+                new EventChoice
+                {
+                    choiceLabel = "Forzar cerradura real con 1d6 (4+: 1 Reliquia aleatoria | 1-3: -11 HP)",
+                    isDiceGamble = true,
+                    minRollForSuccess = 4,
+                    successOutcome = CasinoEventOutcomeType.GrantRandomRelic,
+                    successAmount = 1,
+                    successResultText = "¡Clic perfecto! Desactivas la trampa y extraes una reliquia de gran valor.",
+                    failOutcome = CasinoEventOutcomeType.LoseHP,
+                    failAmount = 11,
+                    failResultText = "Una aguja envenenada salta del cerrojo antes de cerrarse de golpe."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Vaciar el cajón auxiliar seguro (+22 Oro)",
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.GainGold,
+                    successAmount = 22,
+                    successResultText = "Te embolsas las fichas del cajón abierto sin activar ningún mecanismo."
+                },
+                new EventChoice
+                {
+                    choiceLabel = "Usar ficha maestra (-10 Oro): +2 Dados Consumibles aleatorios",
+                    goldCost = 10,
+                    isDiceGamble = false,
+                    successOutcome = CasinoEventOutcomeType.GrantRandomConsumableDice,
+                    successAmount = 2,
+                    successResultText = "Insertas una ficha en la ranura lateral y caen dos dados especiales."
+                }
+            };
+            allEventsCatalog.Add(ev9);
+        }
     }
 
     public void GenerateNewMap()
     {
+        int targetFloor = GameManager.Instance != null
+            ? Mathf.Clamp(GameManager.Instance.currentFloor, 1, TotalDungeonFloors)
+            : Mathf.Clamp(currentFloor, 1, TotalDungeonFloors);
+        GenerateMapForFloor(targetFloor);
+    }
+
+    public void GenerateMapForFloor(int floorNumber)
+    {
+        currentFloor = Mathf.Clamp(floorNumber, 1, TotalDungeonFloors);
         nodes.Clear();
-        visitedEventIds.Clear();
         activeNodeId = -1;
         lastCompletedNodeId = -1;
         activeNodePendingCompletion = false;
 
         int nextId = 0;
-        List<List<RoomNode>> floors = new List<List<RoomNode>>();
+        List<List<RoomNode>> stages = new List<List<RoomNode>>();
 
-        // Piso 0: 2 Combates iniciales
-        floors.Add(CreateFloorNodes(0, ref nextId, new[] { (0, RoomNodeType.Combat), (2, RoomNodeType.Combat) }));
-
-        // Piso 1: Combate, Evento de Casino, Combate/Tienda
-        RoomNodeType[] f1 = ShuffleTypes(RoomNodeType.Combat, RoomNodeType.CasinoEvent, RoomNodeType.Combat);
-        floors.Add(CreateFloorNodes(1, ref nextId, new[] { (0, f1[0]), (1, f1[1]), (2, f1[2]) }));
-
-        // Piso 2: Élite, Evento de Casino, Tienda
-        RoomNodeType[] f2 = ShuffleTypes(RoomNodeType.Elite, RoomNodeType.CasinoEvent, RoomNodeType.Shop);
-        floors.Add(CreateFloorNodes(2, ref nextId, new[] { (0, f2[0]), (1, f2[1]), (2, f2[2]) }));
-
-        // Piso 3: Combate, Élite, Evento de Casino
-        RoomNodeType[] f3 = ShuffleTypes(RoomNodeType.Combat, RoomNodeType.Elite, RoomNodeType.CasinoEvent);
-        floors.Add(CreateFloorNodes(3, ref nextId, new[] { (0, f3[0]), (1, f3[1]), (2, f3[2]) }));
-
-        // Piso 4 (Antesala al Jefe): Tienda y Evento de Casino
-        RoomNodeType[] f4 = ShuffleTypes(RoomNodeType.Shop, RoomNodeType.CasinoEvent);
-        floors.Add(CreateFloorNodes(4, ref nextId, new[] { (0, f4[0]), (2, f4[1]) }));
-
-        // Piso 5: Jefe Final (Rey Goblin Brujo)
-        floors.Add(CreateFloorNodes(5, ref nextId, new[] { (1, RoomNodeType.Boss) }));
-
-        // Conectar pisos adyacentes sin dejar nodos huérfanos
-        for (int f = 0; f < floors.Count - 1; f++)
+        if (currentFloor == 1)
         {
-            ConnectAdjacentFloors(floors[f], floors[f + 1]);
+            // PISO 1 (Salones Bajos): introducción progresiva hasta el Jefe del Piso 1
+            stages.Add(CreateFloorNodes(0, ref nextId, new[] { (0, RoomNodeType.Combat), (2, RoomNodeType.Combat) }));
+
+            RoomNodeType[] s1 = ShuffleTypes(RoomNodeType.Combat, RoomNodeType.CasinoEvent, RoomNodeType.Combat);
+            stages.Add(CreateFloorNodes(1, ref nextId, new[] { (0, s1[0]), (1, s1[1]), (2, s1[2]) }));
+
+            RoomNodeType[] s2 = ShuffleTypes(RoomNodeType.Elite, RoomNodeType.CasinoEvent, RoomNodeType.Shop);
+            stages.Add(CreateFloorNodes(2, ref nextId, new[] { (0, s2[0]), (1, s2[1]), (2, s2[2]) }));
+
+            RoomNodeType[] s3 = ShuffleTypes(RoomNodeType.Combat, RoomNodeType.Elite, RoomNodeType.CasinoEvent);
+            stages.Add(CreateFloorNodes(3, ref nextId, new[] { (0, s3[0]), (1, s3[1]), (2, s3[2]) }));
+        }
+        else if (currentFloor == 2)
+        {
+            // PISO 2 (Bóvedas VIP): 3 entradas y mayor presencia de Élites y Eventos
+            RoomNodeType[] s0 = ShuffleTypes(RoomNodeType.Combat, RoomNodeType.CasinoEvent, RoomNodeType.Combat);
+            stages.Add(CreateFloorNodes(0, ref nextId, new[] { (0, s0[0]), (1, s0[1]), (2, s0[2]) }));
+
+            RoomNodeType[] s1 = ShuffleTypes(RoomNodeType.Combat, RoomNodeType.Elite, RoomNodeType.CasinoEvent);
+            stages.Add(CreateFloorNodes(1, ref nextId, new[] { (0, s1[0]), (1, s1[1]), (2, s1[2]) }));
+
+            RoomNodeType[] s2 = ShuffleTypes(RoomNodeType.Shop, RoomNodeType.Elite, RoomNodeType.CasinoEvent);
+            stages.Add(CreateFloorNodes(2, ref nextId, new[] { (0, s2[0]), (1, s2[1]), (2, s2[2]) }));
+
+            RoomNodeType[] s3 = ShuffleTypes(RoomNodeType.Combat, RoomNodeType.Elite, RoomNodeType.Combat);
+            stages.Add(CreateFloorNodes(3, ref nextId, new[] { (0, s3[0]), (1, s3[1]), (2, s3[2]) }));
+        }
+        else
+        {
+            // PISO 3 (Trono del Rey Goblin): asalto final de alto riesgo y alta recompensa
+            RoomNodeType[] s0 = ShuffleTypes(RoomNodeType.Combat, RoomNodeType.Combat, RoomNodeType.CasinoEvent);
+            stages.Add(CreateFloorNodes(0, ref nextId, new[] { (0, s0[0]), (1, s0[1]), (2, s0[2]) }));
+
+            RoomNodeType[] s1 = ShuffleTypes(RoomNodeType.Elite, RoomNodeType.Combat, RoomNodeType.CasinoEvent);
+            stages.Add(CreateFloorNodes(1, ref nextId, new[] { (0, s1[0]), (1, s1[1]), (2, s1[2]) }));
+
+            RoomNodeType[] s2 = ShuffleTypes(RoomNodeType.Shop, RoomNodeType.Elite, RoomNodeType.CasinoEvent);
+            stages.Add(CreateFloorNodes(2, ref nextId, new[] { (0, s2[0]), (1, s2[1]), (2, s2[2]) }));
+
+            RoomNodeType[] s3 = ShuffleTypes(RoomNodeType.Elite, RoomNodeType.Combat, RoomNodeType.Elite);
+            stages.Add(CreateFloorNodes(3, ref nextId, new[] { (0, s3[0]), (1, s3[1]), (2, s3[2]) }));
+        }
+
+        // Sala 5 (Antesala al Jefe del Piso): Tienda y Evento de Casino
+        RoomNodeType[] s4 = ShuffleTypes(RoomNodeType.Shop, RoomNodeType.CasinoEvent);
+        stages.Add(CreateFloorNodes(4, ref nextId, new[] { (0, s4[0]), (2, s4[1]) }));
+
+        // Sala 6: Jefe del Piso (al vencerlo avanzas al siguiente Piso, o ganas la run en el Piso 3)
+        stages.Add(CreateFloorNodes(5, ref nextId, new[] { (1, RoomNodeType.Boss) }));
+
+        // Conectar salas adyacentes sin dejar nodos huérfanos
+        for (int f = 0; f < stages.Count - 1; f++)
+        {
+            ConnectAdjacentFloors(stages[f], stages[f + 1]);
         }
     }
 
@@ -493,6 +771,7 @@ public class RunMapManager : MonoBehaviour
     {
         RunMapSaveState state = new RunMapSaveState
         {
+            currentFloor = currentFloor,
             nodes = new List<RoomNode>(nodes),
             activeNodeId = activeNodeId,
             lastCompletedNodeId = lastCompletedNodeId,
@@ -515,6 +794,7 @@ public class RunMapManager : MonoBehaviour
             RunMapSaveState state = JsonUtility.FromJson<RunMapSaveState>(json);
             if (state != null && state.nodes != null && state.nodes.Count > 0)
             {
+                currentFloor = Mathf.Clamp(state.currentFloor > 0 ? state.currentFloor : (GameManager.Instance != null ? GameManager.Instance.currentFloor : 1), 1, TotalDungeonFloors);
                 nodes = state.nodes;
                 activeNodeId = state.activeNodeId;
                 lastCompletedNodeId = state.lastCompletedNodeId;

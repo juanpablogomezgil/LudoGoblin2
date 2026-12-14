@@ -14,6 +14,7 @@ public class HealthSystem : MonoBehaviour
 
     [Header("Feel Feedbacks")]
     public MMF_Player damageFeedback;
+    public MMF_Player floatingDamageFeedback;
     public MMF_Player healFeedback;
     public MMF_Player shieldFeedback;
     public MMF_Player deathFeedback;
@@ -46,8 +47,16 @@ public class HealthSystem : MonoBehaviour
 
     private void EnsureFeelFeedbacks()
     {
+        FeelFeedbackFactory.EnsureFloatingTextSpawnersExist();
+        bool isEnemyUnit = GetComponent<EnemyController>() != null;
+
         if (damageFeedback == null)
             damageFeedback = FeelFeedbackFactory.CreateCombatImpactPlayer(gameObject, transform, 0.18f, 0.14f, 0.03f, 0.22f, "Feel_Damage");
+        if (floatingDamageFeedback == null)
+            floatingDamageFeedback = FeelFeedbackFactory.CreateFloatingDamagePlayer(
+                gameObject,
+                isPlayerTarget: !isEnemyUnit,
+                playerName: isEnemyUnit ? "Feel_EnemyFloatingDamage" : "Feel_PlayerFloatingDamage");
         if (healFeedback == null)
             healFeedback = FeelFeedbackFactory.CreateSquashStretchPlayer(gameObject, transform, 1.16f, 0.2f, "Feel_Heal");
         if (shieldFeedback == null)
@@ -98,6 +107,7 @@ public class HealthSystem : MonoBehaviour
                 unitAnimator.SetTrigger("3_Damaged");
             }
             damageFeedback?.PlayFeedbacks();
+            floatingDamageFeedback?.PlayFeedbacks(transform.position, finalDamage);
         }
 
         OnHealthChanged?.Invoke();

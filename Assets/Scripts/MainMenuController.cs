@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using TMPro;
 
 public class MainMenuController : MonoBehaviour
@@ -12,6 +13,12 @@ public class MainMenuController : MonoBehaviour
     private GameObject epiloguePanel;
     private GameObject creditsPanel;
     private GameObject optionsPanel;
+    private bool isWaitingForKeyRebind = false;
+    private CombatKeyAction pendingRebindAction;
+    private int rebindListenStartFrame = -1;
+    private TextMeshProUGUI rebindHintText;
+    private readonly Dictionary<CombatKeyAction, Button> keybindButtons = new Dictionary<CombatKeyAction, Button>();
+    private readonly Dictionary<CombatKeyAction, TextMeshProUGUI> keybindButtonLabels = new Dictionary<CombatKeyAction, TextMeshProUGUI>();
     public bool alwaysShowSplash = true;
     private static bool splashAlreadyShown = false;
     private GameObject splashPanel;
@@ -32,6 +39,38 @@ public class MainMenuController : MonoBehaviour
         if (alwaysShowSplash || !splashAlreadyShown)
         {
             ShowSplashScreen();
+        }
+    }
+
+    private void Update()
+    {
+        if (!isWaitingForKeyRebind) return;
+        if (optionsPanel == null)
+        {
+            isWaitingForKeyRebind = false;
+            return;
+        }
+
+        if (Time.frameCount <= rebindListenStartFrame || Keyboard.current == null) return;
+
+        foreach (KeyControl kc in Keyboard.current.allKeys)
+        {
+            if (kc == null || kc.keyCode == Key.None || kc.keyCode == Key.IMESelected) continue;
+            if (!kc.wasPressedThisFrame) continue;
+
+            if (kc.keyCode == Key.Escape)
+            {
+                isWaitingForKeyRebind = false;
+                AudioManager.Instance?.PlayButtonClick();
+                RefreshKeybindButtonsUI();
+                return;
+            }
+
+            KeybindManager.SetKey(pendingRebindAction, kc.keyCode);
+            isWaitingForKeyRebind = false;
+            AudioManager.Instance?.PlayButtonClick();
+            RefreshKeybindButtonsUI();
+            return;
         }
     }
 
@@ -274,6 +313,10 @@ public class MainMenuController : MonoBehaviour
 
     private void ShowOptionsModal()
     {
+        isWaitingForKeyRebind = false;
+        keybindButtons.Clear();
+        keybindButtonLabels.Clear();
+
         if (optionsPanel != null)
         {
             Destroy(optionsPanel);
@@ -293,49 +336,58 @@ public class MainMenuController : MonoBehaviour
         rt.offsetMax = Vector2.zero;
         optionsPanel.GetComponent<Image>().color = new Color(0.04f, 0.03f, 0.07f, 0.96f);
 
-        // Tarjeta central del modal
+        // Tarjeta central del modal (2 columnas: Audio/Pantalla a la izquierda, Teclado a la derecha)
         GameObject cardObj = new GameObject("OptionsCard", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
         cardObj.transform.SetParent(optionsPanel.transform, false);
         RectTransform cardRt = cardObj.GetComponent<RectTransform>();
-        cardRt.sizeDelta = new Vector2(860f, 720f);
+        cardRt.sizeDelta = new Vector2(1420f, 800f);
         cardRt.anchoredPosition = Vector2.zero;
         cardObj.GetComponent<Image>().color = new Color(0.12f, 0.09f, 0.18f, 1f);
 
         // Cabecera
-        CreateText(cardObj.transform, "<color=#FFD700><b>AJUSTES Y OPCIONES</b></color>", new Vector2(0f, 310f), new Vector2(800f, 45f), 32f, Color.white);
-        CreateText(cardObj.transform, "<i>Configuración de Audio, Pantalla y Resolución</i>", new Vector2(0f, 275f), new Vector2(800f, 26f), 17f, new Color(0.78f, 0.68f, 0.95f, 1f));
+        CreateText(cardObj.transform, "<color=#FFD700><b>AJUSTES Y OPCIONES</b></color>", new Vector2(0f, 345f), new Vector2(900f, 45f), 32f, Color.white);
+        CreateText(cardObj.transform, "<i>Configuración de Audio, Pantalla, Resolución y Teclado</i>", new Vector2(0f, 308f), new Vector2(900f, 26f), 17f, new Color(0.78f, 0.68f, 0.95f, 1f));
+
+        // Separador vertical entre columnas
+        GameObject dividerObj = new GameObject("ColumnDivider", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        dividerObj.transform.SetParent(cardObj.transform, false);
+        RectTransform divRt = dividerObj.GetComponent<RectTransform>();
+        divRt.anchoredPosition = new Vector2(0f, 10f);
+        divRt.sizeDelta = new Vector2(2f, 520f);
+        dividerObj.GetComponent<Image>().color = new Color(0.45f, 0.36f, 0.62f, 0.45f);
 
         // ----------------------------------------------------
-        // SECCIÓN 1: AUDIO (Master, Música, SFX)
+        // COLUMNA IZQUIERDA — SECCIÓN 1: AUDIO (Master, Música, SFX)
         // ----------------------------------------------------
-        CreateText(cardObj.transform, "<color=#88EEFF><b>VOLUMEN DE AUDIO</b></color>", new Vector2(0f, 230f), new Vector2(780f, 28f), 20f, Color.white);
+        const float leftColX = -355f;
+        CreateText(cardObj.transform, "<color=#88EEFF><b>VOLUMEN DE AUDIO</b></color>", new Vector2(leftColX, 250f), new Vector2(620f, 28f), 20f, Color.white);
 
         float currentMaster = AudioManager.Instance != null ? AudioManager.Instance.masterVolume : PlayerPrefs.GetFloat("Settings_MasterVolume", 1f);
         float currentMusic = AudioManager.Instance != null ? AudioManager.Instance.musicVolume : PlayerPrefs.GetFloat("Settings_MusicVolume", 0.75f);
         float currentSfx = AudioManager.Instance != null ? AudioManager.Instance.sfxVolume : PlayerPrefs.GetFloat("Settings_SfxVolume", 1f);
 
-        CreateVolumeRow(cardObj.transform, "Volumen General", 180f, currentMaster, (val) =>
+        CreateVolumeRow(cardObj.transform, "Volumen General", 195f, currentMaster, (val) =>
         {
             if (AudioManager.Instance != null) AudioManager.Instance.SetMasterVolume(val);
             else PlayerPrefs.SetFloat("Settings_MasterVolume", val);
         });
 
-        CreateVolumeRow(cardObj.transform, "Música", 130f, currentMusic, (val) =>
+        CreateVolumeRow(cardObj.transform, "Música", 145f, currentMusic, (val) =>
         {
             if (AudioManager.Instance != null) AudioManager.Instance.SetMusicVolume(val);
             else PlayerPrefs.SetFloat("Settings_MusicVolume", val);
         });
 
-        CreateVolumeRow(cardObj.transform, "Efectos (SFX)", 80f, currentSfx, (val) =>
+        CreateVolumeRow(cardObj.transform, "Efectos (SFX)", 95f, currentSfx, (val) =>
         {
             if (AudioManager.Instance != null) AudioManager.Instance.SetSfxVolume(val);
             else PlayerPrefs.SetFloat("Settings_SfxVolume", val);
         });
 
         // ----------------------------------------------------
-        // SECCIÓN 2: RESOLUCIÓN DE PANTALLA
+        // COLUMNA IZQUIERDA — SECCIÓN 2: PANTALLA Y RESOLUCIÓN
         // ----------------------------------------------------
-        CreateText(cardObj.transform, "<color=#88EEFF><b>PANTALLA Y RESOLUCIÓN</b></color>", new Vector2(0f, 20f), new Vector2(780f, 28f), 20f, Color.white);
+        CreateText(cardObj.transform, "<color=#88EEFF><b>PANTALLA Y RESOLUCIÓN</b></color>", new Vector2(leftColX, 25f), new Vector2(620f, 28f), 20f, Color.white);
 
         List<Vector2Int> resList = GetSupportedResolutions();
         int activeWidth = PlayerPrefs.GetInt("Settings_ScreenWidth", Screen.width);
@@ -343,29 +395,28 @@ public class MainMenuController : MonoBehaviour
         int currentResIndex = resList.FindIndex(r => r.x == activeWidth && r.y == activeHeight);
         if (currentResIndex < 0) currentResIndex = 0;
 
-        CreateText(cardObj.transform, "Resolución:", new Vector2(-280f, -35f), new Vector2(220f, 35f), 19f, Color.white, TextAlignmentOptions.MidlineRight);
+        CreateText(cardObj.transform, "Resolución:", new Vector2(-565f, -30f), new Vector2(180f, 35f), 18.5f, Color.white, TextAlignmentOptions.MidlineRight);
 
         GameObject resDisplayObj = new GameObject("ResDisplay", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
         resDisplayObj.transform.SetParent(cardObj.transform, false);
         RectTransform resDisplayRt = resDisplayObj.GetComponent<RectTransform>();
-        resDisplayRt.anchoredPosition = new Vector2(50f, -35f);
-        resDisplayRt.sizeDelta = new Vector2(200f, 38f);
+        resDisplayRt.anchoredPosition = new Vector2(-260f, -30f);
+        resDisplayRt.sizeDelta = new Vector2(210f, 38f);
         resDisplayObj.GetComponent<Image>().color = new Color(0.20f, 0.16f, 0.28f, 1f);
 
-        TextMeshProUGUI resText = CreateText(resDisplayObj.transform, $"{resList[currentResIndex].x} x {resList[currentResIndex].y}", Vector2.zero, new Vector2(200f, 38f), 19f, new Color(1f, 0.88f, 0.3f, 1f));
+        TextMeshProUGUI resText = CreateText(resDisplayObj.transform, $"{resList[currentResIndex].x} x {resList[currentResIndex].y}", Vector2.zero, new Vector2(210f, 38f), 18.5f, new Color(1f, 0.88f, 0.3f, 1f));
 
         FullScreenMode activeMode = (FullScreenMode)PlayerPrefs.GetInt("Settings_ScreenMode", (int)Screen.fullScreenMode);
 
-        CreateButton(cardObj.transform, "<", new Vector2(-110f, -35f), new Vector2(105f, 38f), new Color(0.26f, 0.34f, 0.48f, 1f), () =>
+        CreateButton(cardObj.transform, "<", new Vector2(-415f, -30f), new Vector2(64f, 38f), new Color(0.26f, 0.34f, 0.48f, 1f), () =>
         {
-            
             currentResIndex = (currentResIndex + 1) % resList.Count;
             Vector2Int chosen = resList[currentResIndex];
             resText.text = $"{chosen.x} x {chosen.y}";
             ApplyAndSaveScreenSettings(chosen.x, chosen.y, activeMode);
         });
 
-        CreateButton(cardObj.transform, ">", new Vector2(210f, -35f), new Vector2(105f, 38f), new Color(0.26f, 0.34f, 0.48f, 1f), () =>
+        CreateButton(cardObj.transform, ">", new Vector2(-105f, -30f), new Vector2(64f, 38f), new Color(0.26f, 0.34f, 0.48f, 1f), () =>
         {
             currentResIndex = (currentResIndex - 1 + resList.Count) % resList.Count;
             Vector2Int chosen = resList[currentResIndex];
@@ -373,10 +424,8 @@ public class MainMenuController : MonoBehaviour
             ApplyAndSaveScreenSettings(chosen.x, chosen.y, activeMode);
         });
 
-        // ----------------------------------------------------
-        // SECCIÓN 3: TIPO DE PANTALLA (Completa, Sin Bordes, Ventana)
-        // ----------------------------------------------------
-        CreateText(cardObj.transform, "Tipo de Pantalla:", new Vector2(-260f, -105f), new Vector2(220f, 35f), 19f, Color.white, TextAlignmentOptions.MidlineRight);
+        // Tipo de Pantalla (Completa, Sin Bordes, Ventana)
+        CreateText(cardObj.transform, "Tipo de Pantalla:", new Vector2(leftColX, -92f), new Vector2(540f, 30f), 18.5f, Color.white);
 
         Button btnFullscreen = null;
         Button btnBorderless = null;
@@ -392,7 +441,7 @@ public class MainMenuController : MonoBehaviour
             if (btnWindowed != null) btnWindowed.GetComponent<Image>().color = (activeMode == FullScreenMode.Windowed) ? activeColor : inactiveColor;
         };
 
-        btnFullscreen = CreateButton(cardObj.transform, "Pantalla Completa", new Vector2(-65f, -105f), new Vector2(165f, 42f), Color.white, () =>
+        btnFullscreen = CreateButton(cardObj.transform, "Pantalla Completa", new Vector2(-535f, -142f), new Vector2(172f, 42f), Color.white, () =>
         {
             activeMode = FullScreenMode.ExclusiveFullScreen;
             Vector2Int chosen = resList[currentResIndex];
@@ -400,7 +449,7 @@ public class MainMenuController : MonoBehaviour
             updateModeButtons();
         });
 
-        btnBorderless = CreateButton(cardObj.transform, "Sin Bordes", new Vector2(110f, -105f), new Vector2(165f, 42f), Color.white, () =>
+        btnBorderless = CreateButton(cardObj.transform, "Sin Bordes", new Vector2(-355f, -142f), new Vector2(172f, 42f), Color.white, () =>
         {
             activeMode = FullScreenMode.FullScreenWindow;
             Vector2Int chosen = resList[currentResIndex];
@@ -408,7 +457,7 @@ public class MainMenuController : MonoBehaviour
             updateModeButtons();
         });
 
-        btnWindowed = CreateButton(cardObj.transform, "Modo Ventana", new Vector2(285f, -105f), new Vector2(165f, 42f), Color.white, () =>
+        btnWindowed = CreateButton(cardObj.transform, "Modo Ventana", new Vector2(-175f, -142f), new Vector2(172f, 42f), Color.white, () =>
         {
             activeMode = FullScreenMode.Windowed;
             Vector2Int chosen = resList[currentResIndex];
@@ -419,10 +468,48 @@ public class MainMenuController : MonoBehaviour
         updateModeButtons();
 
         // ----------------------------------------------------
+        // COLUMNA DERECHA — SECCIÓN 3: TECLADO (Reasignación de Controles)
+        // ----------------------------------------------------
+        const float rightColX = 355f;
+        CreateText(cardObj.transform, "<color=#88EEFF><b>TECLADO</b></color>", new Vector2(rightColX, 250f), new Vector2(620f, 28f), 20f, Color.white);
+        rebindHintText = CreateText(cardObj.transform,
+            "Haz clic en una acción para cambiar su tecla (Esc cancela)",
+            new Vector2(rightColX, 214f), new Vector2(630f, 30f), 16f, new Color(0.85f, 0.85f, 0.94f, 1f));
+
+        CreateText(cardObj.transform, "Girar Ruleta:", new Vector2(185f, 162f), new Vector2(220f, 36f), 18.5f, Color.white, TextAlignmentOptions.MidlineRight);
+        CreateKeybindButton(cardObj.transform, CombatKeyAction.SpinRoulette, new Vector2(435f, 162f), new Vector2(230f, 40f), includeActionPrefix: false);
+
+        CreateText(cardObj.transform, "Terminar Turno:", new Vector2(185f, 112f), new Vector2(220f, 36f), 18.5f, Color.white, TextAlignmentOptions.MidlineRight);
+        CreateKeybindButton(cardObj.transform, CombatKeyAction.EndTurn, new Vector2(435f, 112f), new Vector2(230f, 40f), includeActionPrefix: false);
+
+        CreateText(cardObj.transform, "<b>Dados del Dadopool (orden Izquierda a Derecha):</b>",
+            new Vector2(rightColX, 58f), new Vector2(620f, 30f), 17f, new Color(0.92f, 0.88f, 1f, 1f));
+
+        for (int i = 0; i < KeybindManager.MaxDiceHotkeys; i++)
+        {
+            int col = i % 3;
+            int row = i / 3;
+            float bx = 155f + (col * 200f);
+            float by = 8f - (row * 52f);
+            CombatKeyAction diceAction = KeybindManager.GetDiceAction(i);
+            CreateKeybindButton(cardObj.transform, diceAction, new Vector2(bx, by), new Vector2(188f, 42f), includeActionPrefix: true);
+        }
+
+        CreateButton(cardObj.transform, "Restablecer Teclas por Defecto", new Vector2(rightColX, -168f), new Vector2(340f, 42f), new Color(0.38f, 0.28f, 0.48f, 1f), () =>
+        {
+            isWaitingForKeyRebind = false;
+            KeybindManager.ResetToDefaults();
+            RefreshKeybindButtonsUI();
+        });
+
+        RefreshKeybindButtonsUI();
+
+        // ----------------------------------------------------
         // BOTÓN CERRAR / VOLVER
         // ----------------------------------------------------
-        CreateButton(cardObj.transform, "GUARDAR Y VOLVER", new Vector2(0f, -220f), new Vector2(300f, 54f), new Color(0.3f, 0.55f, 0.8f, 1f), () =>
+        CreateButton(cardObj.transform, "GUARDAR Y VOLVER", new Vector2(0f, -325f), new Vector2(320f, 54f), new Color(0.3f, 0.55f, 0.8f, 1f), () =>
         {
+            isWaitingForKeyRebind = false;
             PlayerPrefs.Save();
             if (optionsPanel != null)
             {
@@ -432,24 +519,91 @@ public class MainMenuController : MonoBehaviour
         });
     }
 
+    private void CreateKeybindButton(Transform parent, CombatKeyAction action, Vector2 pos, Vector2 size, bool includeActionPrefix)
+    {
+        Button btn = CreateButton(parent, "", pos, size, new Color(0.22f, 0.19f, 0.32f, 1f), () =>
+        {
+            StartListeningForKeybind(action);
+        });
+
+        TextMeshProUGUI label = btn.GetComponentInChildren<TextMeshProUGUI>();
+        if (label != null)
+        {
+            label.fontSize = includeActionPrefix ? 16.5f : 18f;
+        }
+
+        keybindButtons[action] = btn;
+        keybindButtonLabels[action] = label;
+    }
+
+    private void StartListeningForKeybind(CombatKeyAction action)
+    {
+        pendingRebindAction = action;
+        isWaitingForKeyRebind = true;
+        rebindListenStartFrame = Time.frameCount;
+        if (EventSystem.current != null)
+        {
+            EventSystem.current.SetSelectedGameObject(null);
+        }
+        RefreshKeybindButtonsUI();
+    }
+
+    private void RefreshKeybindButtonsUI()
+    {
+        if (rebindHintText != null)
+        {
+            rebindHintText.text = isWaitingForKeyRebind
+                ? $"<color=#FFE066><b>Pulsa la nueva tecla para «{KeybindManager.GetActionLabel(pendingRebindAction)}»... (Esc cancela)</b></color>"
+                : "Haz clic en una acción para cambiar su tecla (Esc cancela)";
+        }
+
+        foreach (var kvp in keybindButtons)
+        {
+            CombatKeyAction action = kvp.Key;
+            Button btn = kvp.Value;
+            if (btn == null) continue;
+
+            bool isPending = isWaitingForKeyRebind && pendingRebindAction == action;
+            bool isDiceAction = action >= CombatKeyAction.Dice1 && action <= CombatKeyAction.Dice9;
+
+            if (btn.TryGetComponent(out Image bg))
+            {
+                bg.color = isPending
+                    ? new Color(0.62f, 0.46f, 0.14f, 1f)
+                    : new Color(0.22f, 0.19f, 0.32f, 1f);
+            }
+
+            if (keybindButtonLabels.TryGetValue(action, out TextMeshProUGUI tmp) && tmp != null)
+            {
+                string keyText = isPending
+                    ? "<color=#55FF66><b>[ Pulsa tecla... ]</b></color>"
+                    : $"<color=#FFE066><b>[{KeybindManager.GetFormattedKey(action)}]</b></color>";
+
+                tmp.text = isDiceAction
+                    ? $"<b>{KeybindManager.GetActionLabel(action)}:</b> {keyText}"
+                    : keyText;
+            }
+        }
+    }
+
     private void CreateVolumeRow(Transform parent, string label, float yPos, float initialValue, System.Action<float> onValueChanged)
     {
-        CreateText(parent, label, new Vector2(-260f, yPos), new Vector2(220f, 35f), 19f, Color.white, TextAlignmentOptions.MidlineRight);
+        CreateText(parent, label, new Vector2(-565f, yPos), new Vector2(180f, 35f), 18.5f, Color.white, TextAlignmentOptions.MidlineRight);
 
-        TextMeshProUGUI valText = CreateText(parent, $"{(int)(initialValue * 100f)}%", new Vector2(285f, yPos), new Vector2(65f, 35f), 18f, new Color(1f, 0.88f, 0.3f, 1f));
+        TextMeshProUGUI valText = CreateText(parent, $"{(int)(initialValue * 100f)}%", new Vector2(-70f, yPos), new Vector2(65f, 35f), 18f, new Color(1f, 0.88f, 0.3f, 1f));
 
-        Slider slider = CreateSlider(parent, new Vector2(50f, yPos), new Vector2(280f, 20f), initialValue, (val) =>
+        Slider slider = CreateSlider(parent, new Vector2(-280f, yPos), new Vector2(260f, 20f), initialValue, (val) =>
         {
             valText.text = $"{(int)(val * 100f)}%";
             onValueChanged?.Invoke(val);
         });
 
-        CreateButton(parent, "-", new Vector2(-115f, yPos), new Vector2(34f, 32f), new Color(0.32f, 0.25f, 0.42f, 1f), () =>
+        CreateButton(parent, "-", new Vector2(-445f, yPos), new Vector2(34f, 32f), new Color(0.32f, 0.25f, 0.42f, 1f), () =>
         {
             slider.value = Mathf.Clamp01(slider.value - 0.05f);
         });
 
-        CreateButton(parent, "+", new Vector2(215f, yPos), new Vector2(34f, 32f), new Color(0.32f, 0.25f, 0.42f, 1f), () =>
+        CreateButton(parent, "+", new Vector2(-125f, yPos), new Vector2(34f, 32f), new Color(0.32f, 0.25f, 0.42f, 1f), () =>
         {
             slider.value = Mathf.Clamp01(slider.value + 0.05f);
         });

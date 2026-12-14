@@ -27,10 +27,13 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
     public MMF_Player executeFeedback;
     public MMF_Player rejectFeedback;
 
-    private bool isUsed = false; // Controla si la ranura ya se activó este turno
+    private bool isUsed = false; // Controla si la ranura ya se activó en el giro actual
     private bool isImpossibleCurrentTable = false;
     private bool isHovering = false;
     private readonly List<DiceDraggable> slottedDice = new List<DiceDraggable>();
+
+    public bool IsUsed => isUsed;
+    public bool IsReadyToReceiveDice => !isUsed && abilityData != null && (turnManager == null || turnManager.CanExecuteAbilityNow());
     private Image backgroundPanelImage;
     private Outline slotOutline;
     private Image displayedAbilityIcon;
@@ -111,6 +114,7 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
         if (playerHealth == null && turnManager != null) playerHealth = turnManager.playerHealth;
 
         DiceManager.OnDicePoolChanged += RefreshSlotPreview;
+        KeybindManager.OnKeybindsChanged += RefreshSlotPreview;
         if (playerHealth != null) playerHealth.OnHealthChanged += RefreshSlotPreview;
 
         subscribedEnemyHealth = targetEnemy != null ? targetEnemy.GetComponent<HealthSystem>() : null;
@@ -127,6 +131,7 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
         if (!isSubscribedEvents) return;
 
         DiceManager.OnDicePoolChanged -= RefreshSlotPreview;
+        KeybindManager.OnKeybindsChanged -= RefreshSlotPreview;
         if (playerHealth != null) playerHealth.OnHealthChanged -= RefreshSlotPreview;
         if (subscribedEnemyHealth != null) subscribedEnemyHealth.OnHealthChanged -= RefreshSlotPreview;
         subscribedEnemyHealth = null;
@@ -216,6 +221,10 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
     {
         EnsureInfoTextExists();
         EnsureAbilityIconImageExists();
+        if (!isUsed && slottedDice.Count > 0)
+        {
+            ReturnAllSlottedDice();
+        }
         slottedDice.Clear();
         abilityData = null;
         isUsed = false;
@@ -248,6 +257,10 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
         EnsureInfoTextExists();
         EnsureAbilityIconImageExists();
 
+        if (!isUsed && slottedDice.Count > 0)
+        {
+            ReturnAllSlottedDice();
+        }
         slottedDice.Clear();
         abilityData = newAbility;
         isUsed = false;
@@ -356,48 +369,68 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
 
     public void OnDrop(PointerEventData eventData)
     {
-        if (isUsed || abilityData == null) return;
-        if (turnManager != null && turnManager.state != BattleState.PlayerTurn) return;
-
         if (eventData.pointerDrag != null && eventData.pointerDrag.TryGetComponent(out DiceDraggable droppedDice))
         {
-            // 1. Rechazamos si ya hemos alcanzado el límite de ranuras
-            if (slottedDice.Count >= abilityData.maxDiceSlots) return;
-
-            // 2. Aceptamos el dado temporalmente
-            droppedDice.transform.SetParent(transform);
-            droppedDice.transform.localPosition = Vector3.zero;
-            slottedDice.Add(droppedDice);
-            AudioManager.Instance?.PlayDicePlace();
-            dropDiceFeedback?.PlayFeedbacks();
-
-            if (droppedDice.TryGetComponent(out CanvasGroup cg))
-            {
-                cg.blocksRaycasts = false;
-            }
-
-            // 3. Extraemos los valores de todos los dados colocados hasta ahora
-            int[] currentValues = GetCurrentSlottedValues();
-
-            // 4. Evaluamos la jugada
-            if (abilityData.IsMoveValid(currentValues))
-            {
-                ExecuteAbility(currentValues);
-            }
-            else if (slottedDice.Count >= abilityData.maxDiceSlots || abilityData.IsImpossibleToComplete(currentValues))
-            {
-                rejectFeedback?.PlayFeedbacks();
-                ReturnAllSlottedDice();
-                Debug.Log($"Jugada no válida para {abilityData.abilityName}. Dados devueltos al Dadopool.");
-                RefreshSlotPreview();
-            }
-            else
-            {
-                droppedDice.gameObject.SetActive(false);
-                DiceManager.NotifyDicePoolChanged();
-                RefreshSlotPreview();
-            }
+            TryApplyDice(droppedDice);
         }
+    }
+
+    /// <summary>
+    /// Aplica un dado del Dadopool a esta ranura de habilidad (usado tanto por Drag & Drop como por las teclas 1-9).
+    /// </summary>
+    public bool TryApplyDice(DiceDraggable droppedDice)
+    {
+        if (droppedDice == null || isUsed || abilityData == null) return false;
+        if (turnManager != null && (turnManager.state != BattleState.PlayerTurn || !turnManager.CanExecuteAbilityNow())) return false;
+
+        // 1. Rechazamos si ya hemos alcanzado el límite de ranuras o si el dado ya estaba insertado
+        if (slottedDice.Count >= abilityData.maxDiceSlots || slottedDice.Contains(droppedDice)) return false;
+
+        // Guardar referencia a su posición en el Dadopool por si fue aplicado con teclado 1-9 sin arrastrar
+        if (droppedDice.transform.parent != null &&
+            (mainCanvas == null || droppedDice.transform.parent != mainCanvas.transform) &&
+            !droppedDice.transform.parent.TryGetComponent<AbilitySlot>(out _))
+        {
+            droppedDice.originalParent = droppedDice.transform.parent;
+            droppedDice.originalSiblingIndex = droppedDice.transform.GetSiblingIndex();
+        }
+
+        // 2. Aceptamos el dado temporalmente
+        droppedDice.transform.SetParent(transform);
+        droppedDice.transform.localPosition = Vector3.zero;
+        droppedDice.SetHotkeyHint("");
+        slottedDice.Add(droppedDice);
+        AudioManager.Instance?.PlayDicePlace();
+        dropDiceFeedback?.PlayFeedbacks();
+
+        if (droppedDice.TryGetComponent(out CanvasGroup cg))
+        {
+            cg.blocksRaycasts = false;
+        }
+
+        // 3. Extraemos los valores de todos los dados colocados hasta ahora
+        int[] currentValues = GetCurrentSlottedValues();
+
+        // 4. Evaluamos la jugada
+        if (abilityData.IsMoveValid(currentValues))
+        {
+            ExecuteAbility(currentValues);
+        }
+        else if (slottedDice.Count >= abilityData.maxDiceSlots || abilityData.IsImpossibleToComplete(currentValues))
+        {
+            rejectFeedback?.PlayFeedbacks();
+            ReturnAllSlottedDice();
+            Debug.Log($"Jugada no válida para {abilityData.abilityName}. Dados devueltos al Dadopool.");
+            RefreshSlotPreview();
+        }
+        else
+        {
+            droppedDice.gameObject.SetActive(false);
+            DiceManager.NotifyDicePoolChanged();
+            RefreshSlotPreview();
+        }
+
+        return true;
     }
 
     private int[] GetCurrentSlottedValues()
@@ -432,9 +465,27 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
     private void ComputeDamageBreakdown(int[] diceValues, out int rawUnmodifiedDamage, out int preVulnerabilityDamage, out int finalPreviewDamage)
     {
         rawUnmodifiedDamage = abilityData != null ? abilityData.CalculateDamage(diceValues) : 0;
-        int relicDiceBonus = RelicManager.Instance != null ? RelicManager.Instance.GetBonusDamageFromDice(diceValues) : 0;
 
-        int totalBeforeDebuffs = rawUnmodifiedDamage + relicDiceBonus;
+        int abilitySynergyBonus = 0;
+        if (abilityData != null)
+        {
+            if (abilityData.addCurrentShieldToDamage && playerHealth != null)
+            {
+                abilitySynergyBonus += playerHealth.CurrentShield;
+            }
+            if (abilityData.damagePerEnemyPoisonStack > 0 && targetEnemy != null && targetEnemy.Health != null)
+            {
+                abilitySynergyBonus += targetEnemy.Health.GetStatusEffectStacks(StatusEffectType.Poison) * abilityData.damagePerEnemyPoisonStack;
+            }
+        }
+
+        bool isSecondPlayOfTurn = turnManager != null && turnManager.AbilitiesPlayedThisTurn == 1;
+        bool dealsBaseOrSynergyDmg = (rawUnmodifiedDamage + abilitySynergyBonus) > 0 || (abilityData != null && abilityData.DealsDamage());
+        int relicDiceBonus = RelicManager.Instance != null
+            ? RelicManager.Instance.GetBonusDamageFromDice(diceValues, isSecondPlayOfTurn, dealsBaseOrSynergyDmg)
+            : 0;
+
+        int totalBeforeDebuffs = rawUnmodifiedDamage + abilitySynergyBonus + relicDiceBonus;
         if (totalBeforeDebuffs <= 0)
         {
             preVulnerabilityDamage = 0;
@@ -469,7 +520,8 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
             playerHealth.unitAnimator.SetTrigger("2_Attack");
         }
 
-        // 1. Daño (incluyendo bonos de reliquias como Dado Cargado de Obsidiana y Debilidad) y Estados Alterados
+        // 1. Daño (incluyendo bonos de reliquias y sinergias de Escudo/Veneno) y Estados Alterados
+        int enemyHpBeforeHit = (targetEnemy != null && targetEnemy.Health != null) ? targetEnemy.Health.CurrentHealth : 0;
         if (targetEnemy != null)
         {
             executeFeedback?.PlayFeedbacks();
@@ -485,11 +537,18 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
                 targetEnemy.ApplyStatusEffects(abilityData.statusEffects);
             }
         }
+        int enemyHpLost = (targetEnemy != null && targetEnemy.Health != null)
+            ? Mathf.Max(0, enemyHpBeforeHit - targetEnemy.Health.CurrentHealth)
+            : 0;
 
-        // 2. Curación y Escudo para Kael
+        // 2. Curación, Robo de Vida (Lifesteal) y Escudo para Kael
         if (playerHealth != null)
         {
             int finalHeal = abilityData.CalculateHeal(finalDiceValues);
+            if (abilityData.lifestealFromDamage && enemyHpLost > 0)
+            {
+                finalHeal += Mathf.Max(1, Mathf.RoundToInt(enemyHpLost * 0.5f));
+            }
             if (finalHeal > 0)
             {
                 playerHealth.Heal(finalHeal);
@@ -502,20 +561,46 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
             }
         }
 
-        // 3. Efectos secundarios de Dados Consumibles Especiales (Hierro, Curación, Veneno)
-        foreach (DiceDraggable dice in slottedDice)
+        // 3. Efectos secundarios de Dados Consumibles Especiales (Hierro, Curación, Veneno) y borrado permanente del Dadopool
+        List<DiceDraggable> consumedDice = new List<DiceDraggable>(slottedDice);
+        slottedDice.Clear();
+        foreach (DiceDraggable dice in consumedDice)
         {
             if (dice == null) continue;
             dice.ApplySpecialBonus(playerHealth, targetEnemy);
-            dice.gameObject.SetActive(false);
         }
 
-        // 4. Notificar evento desacoplado de ejecución de habilidad (RelicManager, sinergias, HUD pulse)
-        OnAbilityExecuted?.Invoke(abilityData, finalDiceValues);
-        DiceManager.NotifyDicePoolChanged();
+        DiceManager dm = turnManager != null && turnManager.diceManager != null
+            ? turnManager.diceManager
+            : FindFirstObjectByType<DiceManager>();
+        if (dm != null)
+        {
+            dm.RemoveAndDestroyUsedDice(consumedDice);
+            if (abilityData.bonusDiceGrantedOnExecute > 0)
+            {
+                dm.GrantExtraDiceForCurrentTurn(abilityData.bonusDiceGrantedOnExecute);
+            }
+        }
+        else
+        {
+            foreach (DiceDraggable dice in consumedDice)
+            {
+                if (dice != null) Destroy(dice.gameObject);
+            }
+            DiceManager.NotifyDicePoolChanged();
+        }
 
         isUsed = true;
         isImpossibleCurrentTable = false;
+
+        // 4. Notificar evento desacoplado de ejecución de habilidad (RelicManager, sinergias, HUD pulse) y progreso de turno
+        OnAbilityExecuted?.Invoke(abilityData, finalDiceValues);
+
+        if (turnManager != null)
+        {
+            turnManager.NotifyAbilityExecutedInTurn();
+        }
+
         ApplyVisualFrameState();
         UpdateSlotLabel();
 
@@ -586,6 +671,15 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
                 parts.Add($"Escudo: <color=#66CCFF><b>+{previewShield}</b></color>");
         }
 
+        if (abilityData.bonusDiceGrantedOnExecute > 0)
+        {
+            parts.Add($"<color=#FFE066>+{abilityData.bonusDiceGrantedOnExecute}d6</color>");
+        }
+        if (abilityData.lifestealFromDamage)
+        {
+            parts.Add("<color=#77FF99>Robo Vida</color>");
+        }
+
         if (abilityData.statusEffects != null)
         {
             foreach (var ef in abilityData.statusEffects)
@@ -609,9 +703,14 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
     {
         if (slotInfoText == null) return;
 
+        string spinKey = KeybindManager.GetFormattedKey(CombatKeyAction.SpinRoulette);
+        string endKey = KeybindManager.GetFormattedKey(CombatKeyAction.EndTurn);
+        string d1Key = KeybindManager.GetFormattedKey(CombatKeyAction.Dice1);
+        string d9Key = KeybindManager.GetFormattedKey(CombatKeyAction.Dice9);
+
         if (abilityData == null)
         {
-            slotInfoText.text = "<color=#FFD700><b>1º GIRA LA RULETA</b></color>\n<size=80%>Haz clic sobre la rueda de arriba para desbloquear tu habilidad de este turno</size>";
+            slotInfoText.text = $"<color=#FFD700><b>GIRA LA RULETA [{spinKey}]</b></color>\n<size=80%>Haz clic sobre la rueda o pulsa <b>[{spinKey}]</b> para desbloquear habilidad</size>";
             return;
         }
 
@@ -619,15 +718,24 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
         string reqText = abilityData.GetRequirementSummary();
         string liveEffectText = BuildLiveEffectSummary();
 
+        int playedCount = turnManager != null ? turnManager.AbilitiesPlayedThisTurn : 1;
+        int maxPlays = turnManager != null ? turnManager.MaxAbilitiesPerTurn : 2;
+        bool canSpinNext = turnManager != null && turnManager.CanSpinRouletteForNextAbility();
+
         if (isUsed)
         {
-            slotInfoText.text = $"<color=#66FF66><b>[OK] {title} ¡EJECUTADA!</b></color>\n<size=80%>{abilityData.GetEffectSummary()}\nPulsa 'FINALIZAR TURNO' abajo a la derecha</size>";
+            string nextStepLine = canSpinNext
+                ? $"<color=#FFE066>Gira la Ruleta (<b>[{spinKey}]</b>) para tu siguiente habilidad ({playedCount}/{maxPlays}) o pulsa <b>[{endKey}]</b></color>"
+                : $"Habilidades del turno completadas ({playedCount}/{maxPlays}) — Pulsa 'FINALIZAR TURNO' (<b>[{endKey}]</b>)";
+
+            slotInfoText.text = $"<color=#66FF66><b>[OK] {title} ¡EJECUTADA! ({playedCount}/{maxPlays})</b></color>\n<size=80%>{abilityData.GetEffectSummary()}\n{nextStepLine}</size>";
             return;
         }
 
+        string respinNote = canSpinNext ? $", re-gira [{spinKey}]" : "";
         string bottomHint = isImpossibleCurrentTable
-            ? "<size=76%><color=#FF9977>⚠ Sin dados válidos en mesa (usa dado consumible o finaliza turno)</color></size>"
-            : "<size=76%><color=#DDDDDD>>> Arrastra aquí tus dados desde la mesa inferior <<</color></size>";
+            ? $"<size=76%><color=#FF9977>[!] Sin dados válidos en mesa (usa consumible{respinNote} o termina [{endKey}])</color></size>"
+            : $"<size=76%><color=#DDDDDD>>> Arrastra dados o pulsa [{d1Key}-{d9Key}] de izq. a der. <<</color></size>";
 
         if (slottedDice.Count > 0)
         {
@@ -768,19 +876,24 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
         bool hasPlayerWeakness = playerHealth != null && playerHealth.HasStatusEffect(StatusEffectType.Weakness);
         bool hasEnemyVuln = targetEnemy != null && targetEnemy.Health != null && targetEnemy.Health.HasStatusEffect(StatusEffectType.Vulnerability);
         int perSix = RelicManager.Instance != null ? RelicManager.Instance.GetPerSixDamageBonusPerDie() : 0;
+        int perLow = RelicManager.Instance != null ? RelicManager.Instance.GetPerLowDieDamageBonus() : 0;
+        bool isSecondPlay = turnManager != null && turnManager.AbilitiesPlayedThisTurn == 1;
+        int secondPlayBonus = (isSecondPlay && RelicManager.Instance != null) ? RelicManager.Instance.GetSecondAbilityDamageBonus() : 0;
 
-        if (hasPlayerWeakness || hasEnemyVuln || perSix > 0)
+        if (hasPlayerWeakness || hasEnemyVuln || perSix > 0 || perLow > 0 || secondPlayBonus > 0)
         {
             sb.AppendLine("\n<size=90%><b>Modificadores activos:</b>");
             if (hasEnemyVuln) sb.AppendLine("• <color=#55FF66>Vulnerabilidad enemiga: +50% daño final</color>");
             if (hasPlayerWeakness) sb.AppendLine("• <color=#FF5555>Debilidad en Kael: -25% daño infligido</color>");
             if (perSix > 0) sb.AppendLine($"• <color=#55FF66>Dado Cargado de Obsidiana: +{perSix} daño por cada 6</color>");
+            if (perLow > 0) sb.AppendLine($"• <color=#55FF66>Aguja del Tahúr: +{perLow} daño por cada 1 o 2</color>");
+            if (secondPlayBonus > 0) sb.AppendLine($"• <color=#55FF66>2ª Jugada del Turno: +{secondPlayBonus} daño extra</color>");
             sb.Append("</size>");
         }
 
         if (isImpossibleCurrentTable && !isUsed)
         {
-            sb.AppendLine("\n<color=#FF9977><size=88%>⚠ Con los dados actuales en mesa no se puede completar el requisito. Puedes invocar un dado consumible especial.</size></color>");
+            sb.AppendLine("\n<color=#FF9977><size=88%>[!] Con los dados actuales en mesa no se puede completar el requisito. Puedes invocar un dado consumible especial.</size></color>");
         }
 
         if (abilityData.statusEffects != null && abilityData.statusEffects.Count > 0)

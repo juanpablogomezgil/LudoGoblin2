@@ -76,7 +76,14 @@ public class EnemyController : MonoBehaviour
     {
         if (enemyType == EnemyType.Boss) return;
         isEliteInstance = true;
-        eliteBonusDamage = 2;
+
+        // Si el EnemySO ya fue diseñado específicamente como Élite, no duplicamos su vida base
+        if (enemyData != null && enemyData.enemyType == EnemyType.Elite)
+        {
+            return;
+        }
+
+        eliteBonusDamage += 2;
         if (healthSystem == null) healthSystem = GetComponent<HealthSystem>();
         if (healthSystem != null)
         {
@@ -85,6 +92,31 @@ public class EnemyController : MonoBehaviour
             if (enemyData != null && enemyData.baseShield > 0)
             {
                 healthSystem.AddShield(enemyData.baseShield + 2);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Escala las estadísticas del enemigo según el Piso actual del Casino-Mazmorra (Pisos 1, 2 y 3).
+    /// </summary>
+    public void ApplyFloorScaling(int floorNumber)
+    {
+        int clampedFloor = Mathf.Clamp(floorNumber, 1, 3);
+        if (clampedFloor <= 1) return;
+
+        int bonusDmg = (clampedFloor - 1) * 2;
+        float hpMultiplier = 1f + ((clampedFloor - 1) * 0.22f);
+
+        eliteBonusDamage += bonusDmg;
+        if (healthSystem == null) healthSystem = GetComponent<HealthSystem>();
+        if (healthSystem != null)
+        {
+            int currentShieldSaved = healthSystem.CurrentShield;
+            int scaledHp = Mathf.RoundToInt(healthSystem.MaxHealth * hpMultiplier);
+            healthSystem.InitializeHealth(scaledHp, scaledHp);
+            if (currentShieldSaved > 0)
+            {
+                healthSystem.AddShield(currentShieldSaved + (clampedFloor - 1) * 2);
             }
         }
     }
@@ -100,7 +132,7 @@ public class EnemyController : MonoBehaviour
         enemyName = data.enemyName;
         enemyType = data.enemyType;
         isEliteInstance = data.enemyType == EnemyType.Elite;
-        eliteBonusDamage = isEliteInstance ? 2 : 0;
+        eliteBonusDamage = 0;
 
         if (healthSystem == null) healthSystem = GetComponent<HealthSystem>();
         if (healthSystem != null)

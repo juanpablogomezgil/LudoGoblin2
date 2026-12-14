@@ -33,8 +33,10 @@ public class RouletteManager : MonoBehaviour
     public MMF_Player spinStopFeedback;
 
     private bool isSpinning = false;
-    private int remainingSpinsThisTurn = 1;
+    private int remainingSpinsThisTurn = 2;
 
+    public bool IsSpinning => isSpinning;
+    public int RemainingSpinsThisTurn => remainingSpinsThisTurn;
     public bool HasBonusSpinsRemaining => remainingSpinsThisTurn > 0;
 
     // Evento desacoplado para reliquias y sistemas reactivos cuando la ruleta frena en una habilidad
@@ -605,9 +607,9 @@ public class RouletteManager : MonoBehaviour
         return upgraded;
     }
 
-    public void ResetTurnSpins(int bonusSpins)
+    public void ResetTurnSpins(int bonusSpins, int baseSpins = 2)
     {
-        remainingSpinsThisTurn = 1 + Mathf.Max(0, bonusSpins);
+        remainingSpinsThisTurn = Mathf.Max(1, baseSpins) + Mathf.Max(0, bonusSpins);
     }
 
     public void EnableRouletteButton(bool enable)
@@ -618,13 +620,23 @@ public class RouletteManager : MonoBehaviour
     public void SpinRoulette()
     {
         if (isSpinning || remainingSpinsThisTurn <= 0) return;
+        if (turnManager != null && !turnManager.CanSpinRouletteNow()) return;
 
-        remainingSpinsThisTurn--;
-        EnableRouletteButton(false);
         if (playerDeck.Count == 0)
         {
             Debug.LogWarning("El playerDeck está vacío, no se puede girar.");
             return;
+        }
+
+        remainingSpinsThisTurn--;
+        EnableRouletteButton(false);
+
+        if (playableSlots != null)
+        {
+            foreach (AbilitySlot slot in playableSlots)
+            {
+                if (slot != null) slot.PrepareForRouletteSpin();
+            }
         }
 
         ConfigureDynamicSegments(targetSegmentCount);
@@ -823,14 +835,7 @@ public class RouletteManager : MonoBehaviour
 
         if (turnManager != null)
         {
-            if (turnManager.state == BattleState.RouletteSpin)
-            {
-                turnManager.ContinueToDicePhase();
-            }
-            else if (turnManager.state == BattleState.PlayerTurn && remainingSpinsThisTurn > 0)
-            {
-                EnableRouletteButton(true);
-            }
+            turnManager.OnRouletteSpinFinished();
         }
     }
 

@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7729e2daf89c4a744a47e9e1458c01e6, type: 3}
+  m_Name: Event_GoblinLoanShark
+  m_EditorClassIdentifier: Assembly-CSharp::CasinoEventSO
+  eventId: event_goblin_loan_shark
+  eventTitle: El Prestamista de Terciopelo
+  narrativeDescription: "Tras una ventanilla de barrotes dorados, un banquero goblin
+    te ofrece cr\xE9dito instant\xE1neo o estuches cerrados de dados especiales."
+  illustration: {fileID: 0}
+  choices:
+  - choiceLabel: "Firmar pagar\xE9 de sangre (+45 Oro a cambio de -12 HP)"
+    goldCost: 0
+    requiresRemovableAbility: 0
+    requiresUpgradeableAbility: 0
+    isDiceGamble: 0
+    minRollForSuccess: 4
+    successOutcome: 11
+    successAmount: 45
+    successSecondaryAmount: 12
+    successResultText: Estampas tu firma con una gota de sangre y recibes una bolsa
+      repleta de oro.
+    failOutcome: 4
+    failAmount: 10
+    failSecondaryAmount: 0
+    failResultText: Los dados caen en tu contra y pagas el precio...
+  - choiceLabel: 'Pagar 18 Oro: Recibir +2 Dados Consumibles aleatorios'
+    goldCost: 18
+    requiresRemovableAbility: 0
+    requiresUpgradeableAbility: 0
+    isDiceGamble: 0
+    minRollForSuccess: 4
+    successOutcome: 9
+    successAmount: 2
+    successSecondaryAmount: 0
+    successResultText: "Abres el estuche lacrado y guardas dos dados especiales en
+      tu cintur\xF3n."
+    failOutcome: 4
+    failAmount: 10
+    failSecondaryAmount: 0
+    failResultText: Los dados caen en tu contra y pagas el precio...
+  - choiceLabel: Rechazar sus condiciones y continuar
+    goldCost: 0
+    requiresRemovableAbility: 0
+    requiresUpgradeableAbility: 0
+    isDiceGamble: 0
+    minRollForSuccess: 4
+    successOutcome: 0
+    successAmount: 20
+    successSecondaryAmount: 0
+    successResultText: Ignoras la sonrisa del banquero y sigues tu camino.
+    failOutcome: 4
+    failAmount: 10
+    failSecondaryAmount: 0
+    failResultText: Los dados caen en tu contra y pagas el precio...

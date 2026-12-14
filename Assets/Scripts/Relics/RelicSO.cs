@@ -31,7 +31,14 @@ public enum RelicEffectType
     ShieldPerUnusedDice,
     GoldOnConsumableDice,
     ExtraDamagePerSixRolled,
-    ExtraDiceOnShieldRoulette
+    ExtraDiceOnShieldRoulette,
+    ExtraDamagePerLowDie,
+    SecondAbilityBonusDamage,
+    PoisonOnAnyDamageAbility,
+    ShieldOnAnyAbilityExecuted,
+    ExtraDieOnFirstAbilityExecuted,
+    HealOnSixUsed,
+    GoldPerUnusedDie
 }
 
 [CreateAssetMenu(fileName = "NewRelic", menuName = "LudoGoblin/Relic")]

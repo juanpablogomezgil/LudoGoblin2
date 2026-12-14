@@ -181,8 +181,8 @@ public class BuildScreenController : MonoBehaviour
         outline.effectDistance = new Vector2(2f, -2f);
 
         CreateText(mapFrame.transform,
-            "<b>MAPA DEL CASINO-MAZMORRA — ELIGE TU PRÓXIMA SALA</b>\n" +
-            "<size=72%><color=#CCCCCC>⚔ Combate Normal   |   <color=#FFB84D>💀 Élite (+Oro y Reliquia)</color>   |   <color=#66FF99>💰 Tienda y Forja</color>   |   <color=#DDA0FF>🎲 Evento de Casino (?)</color>   |   <color=#FF6666>👑 Jefe Final</color></color></size>",
+            "<b>MAPA DEL CASINO-MAZMORRA (3 PISOS) — ELIGE TU PRÓXIMA SALA</b>\n" +
+            "<size=72%><color=#CCCCCC>⚔ Combate Normal   |   <color=#FFB84D>💀 Élite (+Oro y Reliquia)</color>   |   <color=#66FF99>💰 Tienda y Forja</color>   |   <color=#DDA0FF>🎲 Evento de Casino (?)</color>   |   <color=#FF6666>👑 Jefe de Piso (Avanza de Piso)</color></color></size>",
             new Vector2(0f, 320f), new Vector2(1640f, 68f), 23f, Color.white);
 
         GameObject nodesAreaObj = new GameObject("MapNodesArea", typeof(RectTransform));
@@ -330,7 +330,7 @@ public class BuildScreenController : MonoBehaviour
             case RoomNodeType.Combat:
             {
                 gm.isCurrentEncounterElite = false;
-                SelectEnemyOfCategory(isBoss: false);
+                SelectEnemyOfCategory(isBoss: false, isElite: false);
                 gm.SaveRun();
                 gm.LoadSceneSafe(GameManager.CombatSceneName, GameManager.CombatSceneName);
                 break;
@@ -338,7 +338,7 @@ public class BuildScreenController : MonoBehaviour
             case RoomNodeType.Elite:
             {
                 gm.isCurrentEncounterElite = true;
-                SelectEnemyOfCategory(isBoss: false);
+                SelectEnemyOfCategory(isBoss: false, isElite: true);
                 gm.SaveRun();
                 gm.LoadSceneSafe(GameManager.CombatSceneName, GameManager.CombatSceneName);
                 break;
@@ -346,7 +346,7 @@ public class BuildScreenController : MonoBehaviour
             case RoomNodeType.Boss:
             {
                 gm.isCurrentEncounterElite = false;
-                SelectEnemyOfCategory(isBoss: true);
+                SelectEnemyOfCategory(isBoss: true, isElite: false);
                 gm.SaveRun();
                 gm.LoadSceneSafe(GameManager.CombatSceneName, GameManager.CombatSceneName);
                 break;
@@ -369,19 +369,11 @@ public class BuildScreenController : MonoBehaviour
         }
     }
 
-    private void SelectEnemyOfCategory(bool isBoss)
+    private void SelectEnemyOfCategory(bool isBoss, bool isElite)
     {
         GameManager gm = GameManager.Instance;
         if (gm == null) return;
-        gm.InitializeCatalogsIfNeeded();
-
-        EnemyType targetType = isBoss ? EnemyType.Boss : EnemyType.Normal;
-        List<EnemySO> pool = gm.allEnemiesCatalog.FindAll(e => e != null && e.enemyType == targetType);
-        if (pool.Count == 0) pool = gm.allEnemiesCatalog.FindAll(e => e != null);
-        if (pool.Count > 0)
-        {
-            gm.currentEncounterEnemy = pool[Random.Range(0, pool.Count)];
-        }
+        gm.SelectEnemyForNode(isBoss, isElite);
     }
 
     private void OpenCasinoEventForActiveNode()
@@ -557,18 +549,20 @@ public class BuildScreenController : MonoBehaviour
         if (GameManager.Instance == null) return;
         GameManager gm = GameManager.Instance;
 
-        int currentFloorDisplay = 1;
+        int activeDungeonFloor = Mathf.Clamp(gm.currentFloor, 1, GameManager.TotalDungeonFloors);
+        int currentStageDisplay = 1;
         if (RunMapManager.Instance != null && RunMapManager.Instance.lastCompletedNodeId >= 0)
         {
             RoomNode lastNode = RunMapManager.Instance.GetNode(RunMapManager.Instance.lastCompletedNodeId);
-            if (lastNode != null) currentFloorDisplay = Mathf.Min(RunMapManager.TotalFloors, lastNode.floorIndex + 2);
+            if (lastNode != null) currentStageDisplay = Mathf.Min(RunMapManager.StagesPerFloor, lastNode.floorIndex + 2);
         }
 
         if (headerStatsText != null)
         {
+            string floorSubtitle = RunMapManager.GetFloorSubtitle(activeDungeonFloor);
             string modeLabel = isShowingMapView
-                ? $"MAPA DEL CASINO — PISO {currentFloorDisplay}/{RunMapManager.TotalFloors}"
-                : (isInsideShopNode ? "TIENDA Y FORJA DEL CASINO" : "EDITOR DE RULETA E INVENTARIO");
+                ? $"PISO {activeDungeonFloor}/{GameManager.TotalDungeonFloors}: {floorSubtitle.ToUpperInvariant()} — SALA {currentStageDisplay}/{RunMapManager.StagesPerFloor}"
+                : (isInsideShopNode ? $"TIENDA Y FORJA (PISO {activeDungeonFloor}/{GameManager.TotalDungeonFloors})" : $"EDITOR DE RULETA E INVENTARIO (PISO {activeDungeonFloor}/{GameManager.TotalDungeonFloors})");
 
             headerStatsText.text =
                 $"<b>{modeLabel}</b>\n" +
@@ -608,11 +602,15 @@ public class BuildScreenController : MonoBehaviour
         float startX = -670f;
         float stepX = 1340f / Mathf.Max(1, RunMapManager.TotalFloors - 1);
 
-        for (int f = 0; f < RunMapManager.TotalFloors; f++)
+        int activeFloor = GameManager.Instance != null ? Mathf.Clamp(GameManager.Instance.currentFloor, 1, GameManager.TotalDungeonFloors) : 1;
+
+        for (int f = 0; f < RunMapManager.StagesPerFloor; f++)
         {
             float fx = startX + (f * stepX);
-            string floorTitle = f == RunMapManager.TotalFloors - 1 ? "JEFE FINAL" : $"PISO {f + 1}";
-            CreateText(mapNodesArea, $"<color=#A8A2C0><b>{floorTitle}</b></color>", new Vector2(fx, 260f), new Vector2(180f, 32f), 16f, Color.white);
+            string stageTitle = f == RunMapManager.StagesPerFloor - 1
+                ? (activeFloor >= GameManager.TotalDungeonFloors ? "JEFE FINAL" : $"JEFE PISO {activeFloor}")
+                : $"SALA {f + 1}";
+            CreateText(mapNodesArea, $"<color=#A8A2C0><b>{stageTitle}</b></color>", new Vector2(fx, 260f), new Vector2(180f, 32f), 16f, Color.white);
         }
 
         foreach (RoomNode node in map.nodes)
@@ -714,10 +712,13 @@ public class BuildScreenController : MonoBehaviour
                 color = new Color(0.44f, 0.24f, 0.58f, 1f);
                 break;
             case RoomNodeType.Boss:
+            {
+                int floorNum = GameManager.Instance != null ? GameManager.Instance.currentFloor : 1;
                 iconTag = "👑";
-                title = "REY GOBLIN";
+                title = floorNum >= GameManager.TotalDungeonFloors ? "REY GOBLIN" : $"JEFE PISO {floorNum}";
                 color = new Color(0.64f, 0.16f, 0.20f, 1f);
                 break;
+            }
             default:
                 iconTag = "•";
                 title = "Sala";

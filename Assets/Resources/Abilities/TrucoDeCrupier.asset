@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5811aa6796b6ef4418c766fdf3822ea4, type: 3}
+  m_Name: TrucoDeCrupier
+  m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
+  abilityName: Truco de Crupier
+  description: "Aprovecha un dado bajo (<= 3): inflige 4 de da\xF1o y genera +2 dados
+    (d6) nuevos en el Dadopool."
+  icon: {fileID: 0}
+  requirement: 2
+  targetValue: 3
+  maxDiceSlots: 1
+  useDiceValueAsDamage: 0
+  baseDamageAmount: 4
+  useDiceValueAsHeal: 0
+  healAmount: 0
+  useDiceValueAsShield: 0
+  shieldAmount: 0
+  statusEffects: []
+  addCurrentShieldToDamage: 0
+  damagePerEnemyPoisonStack: 0
+  bonusDiceGrantedOnExecute: 2
+  lifestealFromDamage: 0
+  isUpgraded: 0
+  upgradedVersion: {fileID: 0}
+  upgradeTargetValueDelta: 1
+  upgradeDamageBonus: 3
+  upgradeHealBonus: 3
+  upgradeShieldBonus: 3
+  upgradeStatusStacksBonus: 1
+  baseAbilityName: 

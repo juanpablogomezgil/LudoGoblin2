@@ -6,7 +6,10 @@ public enum RequirementType
     ExactValue,
     MinimumValue,
     MaximumValue,
-    SumExactly
+    SumExactly,
+    EvenSum,
+    OddSum,
+    MatchingPair
 }
 
 public enum StatusEffectType
@@ -49,6 +52,16 @@ public class AbilitySO : ScriptableObject
 
     [Header("Efectos de Estado (Buffs/Debuffs)")]
     public List<StatusEffect> statusEffects = new List<StatusEffect>();
+
+    [Header("Sinergias Avanzadas")]
+    [Tooltip("Suma el Escudo actual de Kael al daño de esta habilidad.")]
+    public bool addCurrentShieldToDamage = false;
+    [Tooltip("Daño extra por cada carga de Veneno que tenga actualmente el enemigo.")]
+    public int damagePerEnemyPoisonStack = 0;
+    [Tooltip("Dados d6 adicionales que se generan en el Dadopool al ejecutar esta habilidad.")]
+    public int bonusDiceGrantedOnExecute = 0;
+    [Tooltip("Cura a Kael un 50% del daño infligido por esta habilidad.")]
+    public bool lifestealFromDamage = false;
 
     [Header("Sistema de Mejora (Upgrade +)")]
     [Tooltip("Indica si esta instancia ya ha sido mejorada (+).")]
@@ -145,15 +158,24 @@ public class AbilitySO : ScriptableObject
             {
                 targetValue = Mathf.Max(2, targetValue - reqStep);
             }
+            else if ((requirement == RequirementType.EvenSum || requirement == RequirementType.OddSum) && targetValue > 2)
+            {
+                targetValue = Mathf.Max(1, targetValue - 2);
+            }
             else if (requirement == RequirementType.MaximumValue && targetValue < 12)
             {
                 targetValue += reqStep;
             }
 
             bool boostedAnyPrimary = false;
-            if (baseDamageAmount > 0 || useDiceValueAsDamage)
+            if (baseDamageAmount > 0 || useDiceValueAsDamage || addCurrentShieldToDamage)
             {
                 baseDamageAmount += Mathf.Max(1, upgradeDamageBonus);
+                boostedAnyPrimary = true;
+            }
+            if (damagePerEnemyPoisonStack > 0)
+            {
+                damagePerEnemyPoisonStack += 1;
                 boostedAnyPrimary = true;
             }
             if (healAmount > 0 || useDiceValueAsHeal)
@@ -197,7 +219,7 @@ public class AbilitySO : ScriptableObject
 
     public bool DealsDamage()
     {
-        return baseDamageAmount > 0 || useDiceValueAsDamage;
+        return baseDamageAmount > 0 || useDiceValueAsDamage || addCurrentShieldToDamage || damagePerEnemyPoisonStack > 0;
     }
 
     public int GetDiceSum(int[] droppedDiceValues)
@@ -222,6 +244,9 @@ public class AbilitySO : ScriptableObject
             RequirementType.MinimumValue => sum >= targetValue,
             RequirementType.MaximumValue => sum <= targetValue && droppedDiceValues.Length >= 1,
             RequirementType.SumExactly => sum == targetValue,
+            RequirementType.EvenSum => (sum % 2 == 0) && sum >= Mathf.Max(2, targetValue),
+            RequirementType.OddSum => (sum % 2 != 0) && sum >= Mathf.Max(1, targetValue),
+            RequirementType.MatchingPair => droppedDiceValues.Length == 2 && droppedDiceValues[0] == droppedDiceValues[1],
             _ => false
         };
     }
@@ -238,6 +263,7 @@ public class AbilitySO : ScriptableObject
             RequirementType.ExactValue => droppedDiceValues[0] != targetValue,
             RequirementType.MaximumValue => sum > targetValue,
             RequirementType.SumExactly => sum > targetValue,
+            RequirementType.MatchingPair => droppedDiceValues.Length >= 2 && droppedDiceValues[0] != droppedDiceValues[1],
             _ => false
         };
     }
@@ -284,6 +310,9 @@ public class AbilitySO : ScriptableObject
             RequirementType.MinimumValue => $"Suma >= {targetValue}{slotsInfo}",
             RequirementType.MaximumValue => $"Suma <= {targetValue}{slotsInfo}",
             RequirementType.SumExactly => $"Suma exacta = {targetValue}{slotsInfo}",
+            RequirementType.EvenSum => targetValue > 2 ? $"Suma PAR >= {targetValue}{slotsInfo}" : $"Suma PAR{slotsInfo}",
+            RequirementType.OddSum => targetValue > 1 ? $"Suma IMPAR >= {targetValue}{slotsInfo}" : $"Suma IMPAR{slotsInfo}",
+            RequirementType.MatchingPair => "Pareja de 2 dados iguales",
             _ => $"Requisito: {targetValue}"
         };
     }
@@ -299,6 +328,15 @@ public class AbilitySO : ScriptableObject
         else if (baseDamageAmount > 0)
             parts.Add($"Daño: {baseDamageAmount}");
 
+        if (addCurrentShieldToDamage)
+            parts.Add("+Escudo como Daño");
+
+        if (damagePerEnemyPoisonStack > 0)
+            parts.Add($"+{damagePerEnemyPoisonStack} Daño/Veneno");
+
+        if (lifestealFromDamage)
+            parts.Add("Robo Vida 50%");
+
         if (healAmount > 0 && useDiceValueAsHeal)
             parts.Add($"Cura: {healAmount} + Dados");
         else if (useDiceValueAsHeal)
@@ -312,6 +350,9 @@ public class AbilitySO : ScriptableObject
             parts.Add("Escudo: Suma de Dados");
         else if (shieldAmount > 0)
             parts.Add($"Escudo: +{shieldAmount}");
+
+        if (bonusDiceGrantedOnExecute > 0)
+            parts.Add($"+{bonusDiceGrantedOnExecute}d6 Extra");
 
         if (statusEffects != null)
         {

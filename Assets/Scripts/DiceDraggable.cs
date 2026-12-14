@@ -31,6 +31,7 @@ public class DiceDraggable : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
     private CanvasGroup canvasGroup;
     private Canvas mainCanvas;
     private Image backgroundImage;
+    private TextMeshProUGUI hotkeyBadgeText;
     
     public Transform originalParent;
     public int originalSiblingIndex;
@@ -80,6 +81,12 @@ public class DiceDraggable : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
         bonusType = specialBonus;
         diceDisplayName = string.IsNullOrEmpty(labelPrefix) ? "d6" : labelPrefix;
 
+        if (transform.parent != null && !transform.parent.TryGetComponent<AbilitySlot>(out _))
+        {
+            originalParent = transform.parent;
+            originalSiblingIndex = transform.GetSiblingIndex();
+        }
+
         if (valueText != null)
         {
             valueText.text = string.IsNullOrEmpty(labelPrefix)
@@ -100,7 +107,61 @@ public class DiceDraggable : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
         }
 
         EnsureFeelFeedbacks();
+        EnsureHotkeyBadgeExists();
         spawnFeedback?.PlayFeedbacks();
+    }
+
+    private void EnsureHotkeyBadgeExists()
+    {
+        if (hotkeyBadgeText != null) return;
+
+        Transform existing = transform.Find("HotkeyBadge");
+        if (existing != null && existing.TryGetComponent(out TextMeshProUGUI existingTmp))
+        {
+            hotkeyBadgeText = existingTmp;
+            return;
+        }
+
+        GameObject badgeObj = new GameObject("HotkeyBadge", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+        badgeObj.transform.SetParent(transform, false);
+
+        RectTransform badgeRt = badgeObj.GetComponent<RectTransform>();
+        badgeRt.anchorMin = new Vector2(0f, 1f);
+        badgeRt.anchorMax = new Vector2(0f, 1f);
+        badgeRt.pivot = new Vector2(0f, 1f);
+        badgeRt.anchoredPosition = new Vector2(4f, -2f);
+        badgeRt.sizeDelta = new Vector2(54f, 20f);
+
+        hotkeyBadgeText = badgeObj.GetComponent<TextMeshProUGUI>();
+        if (valueText != null && valueText.font != null)
+        {
+            hotkeyBadgeText.font = valueText.font;
+        }
+        hotkeyBadgeText.alignment = TextAlignmentOptions.TopLeft;
+        hotkeyBadgeText.fontSize = 12.5f;
+        hotkeyBadgeText.fontStyle = FontStyles.Bold;
+        hotkeyBadgeText.color = new Color(0.18f, 0.14f, 0.25f, 0.92f);
+        hotkeyBadgeText.outlineWidth = 0.2f;
+        hotkeyBadgeText.outlineColor = new Color(1f, 0.95f, 0.75f, 0.85f);
+        hotkeyBadgeText.raycastTarget = false;
+        hotkeyBadgeText.text = "";
+    }
+
+    public void SetHotkeyHint(string formattedKey)
+    {
+        EnsureHotkeyBadgeExists();
+        if (hotkeyBadgeText == null) return;
+
+        if (string.IsNullOrEmpty(formattedKey))
+        {
+            hotkeyBadgeText.text = "";
+            hotkeyBadgeText.gameObject.SetActive(false);
+        }
+        else
+        {
+            hotkeyBadgeText.gameObject.SetActive(true);
+            hotkeyBadgeText.text = $"[{formattedKey}]";
+        }
     }
 
     public void ApplySpecialBonus(HealthSystem playerHealth, EnemyController targetEnemy)

@@ -119,6 +119,43 @@ public class RelicManager : MonoBehaviour
         EnsureDefaultRelic("relic_croupier_amulet", "Amuleto del Crupier",
             "Si la ruleta se detiene en una habilidad que otorga escudo, genera 1 dado estándar (d6) adicional ese turno.",
             RelicRarity.Rare, RelicTrigger.OnRouletteResult, 1, RelicEffectType.ExtraDiceOnShieldRoulette, 1, 70);
+
+        // Nuevas Reliquias y Sinergias (2 jugadas/turno, dados bajos, veneno, escudo, oro y curación con 6)
+        EnsureDefaultRelic("relic_gambler_needle", "Aguja del Tahúr",
+            "Cada dado bajo (valor 1 o 2) usado en una habilidad inflige +3 de daño extra.",
+            RelicRarity.Common, RelicTrigger.OnAbilityExecuted, 1, RelicEffectType.ExtraDamagePerLowDie, 3, 50);
+
+        EnsureDefaultRelic("relic_double_face_coin", "Moneda de Doble Cara",
+            "Tu 2ª habilidad ejecutada en un mismo turno inflige +6 de daño adicional.",
+            RelicRarity.Rare, RelicTrigger.OnAbilityExecuted, 1, RelicEffectType.SecondAbilityBonusDamage, 6, 80);
+
+        EnsureDefaultRelic("relic_viper_fang", "Colmillo de Víbora",
+            "Cada vez que ejecutas una habilidad que inflige daño, aplica +2 de Veneno al enemigo.",
+            RelicRarity.Rare, RelicTrigger.OnAbilityExecuted, 1, RelicEffectType.PoisonOnAnyDamageAbility, 2, 75);
+
+        EnsureDefaultRelic("relic_croupier_gauntlet", "Guantelete de Crupier",
+            "Cada vez que ejecutas cualquier habilidad, ganas +3 de Escudo.",
+            RelicRarity.Common, RelicTrigger.OnAbilityExecuted, 1, RelicEffectType.ShieldOnAnyAbilityExecuted, 3, 55);
+
+        EnsureDefaultRelic("relic_trick_sleeve", "Manga Trucada",
+            "Al ejecutar tu 1ª habilidad de cada turno, generas +1 dado (d6) extra en el Dadopool.",
+            RelicRarity.Rare, RelicTrigger.OnAbilityExecuted, 1, RelicEffectType.ExtraDieOnFirstAbilityExecuted, 1, 85);
+
+        EnsureDefaultRelic("relic_ruby_chalice", "Cáliz de Rubí",
+            "Cada dado con valor 6 usado en una habilidad cura +3 HP a Kael.",
+            RelicRarity.Rare, RelicTrigger.OnAbilityExecuted, 1, RelicEffectType.HealOnSixUsed, 3, 70);
+
+        EnsureDefaultRelic("relic_goblin_piggybank", "Alcancía Goblin",
+            "Al terminar tu turno, ganas +2 de Oro por cada dado sin usar en la mesa.",
+            RelicRarity.Common, RelicTrigger.PlayerTurnEnd, 1, RelicEffectType.GoldPerUnusedDie, 2, 48);
+
+        EnsureDefaultRelic("relic_crypt_incense", "Incienso de la Cripta",
+            "Al inicio de cada turno de Kael, aplica +2 de Veneno al enemigo.",
+            RelicRarity.Rare, RelicTrigger.PlayerTurnStart, 1, RelicEffectType.ApplyPoisonToEnemy, 2, 68);
+
+        EnsureDefaultRelic("relic_four_leaf_clover", "Trébol de Cuatro Hojas",
+            "Al ejecutar tu 1ª habilidad de cada turno, generas +2 dados (d6) extra en el Dadopool.",
+            RelicRarity.Boss, RelicTrigger.OnAbilityExecuted, 1, RelicEffectType.ExtraDieOnFirstAbilityExecuted, 2, 125);
     }
 
     private void EnsureDefaultRelic(
@@ -335,6 +372,17 @@ public class RelicManager : MonoBehaviour
                     activated = true;
                 }
                 break;
+
+            case RelicEffectType.GoldPerUnusedDie:
+                if (GameManager.Instance != null && unusedDiceCount > 0 && relic.effectValue > 0)
+                {
+                    int earnedGold = unusedDiceCount * relic.effectValue;
+                    GameManager.Instance.gold += earnedGold;
+                    AudioManager.Instance?.PlayShopBuySound();
+                    Debug.Log($"[Reliquia: {relic.relicName}] {unusedDiceCount} dados sin usar -> +{earnedGold} de Oro.");
+                    activated = true;
+                }
+                break;
         }
 
         if (activated)
@@ -346,25 +394,37 @@ public class RelicManager : MonoBehaviour
     // --- Sinergias con Dados, Ruleta y Consumibles ---
 
     /// <summary>
-    /// Calcula el daño adicional aportado por reliquias según los valores de dados colocados (ej. Dado Cargado de Obsidiana: +2 por cada 6).
+    /// Calcula el daño adicional aportado por reliquias según los valores de dados colocados y el número de habilidad del turno.
     /// </summary>
-    public int GetBonusDamageFromDice(int[] diceValues)
+    public int GetBonusDamageFromDice(int[] diceValues, bool isSecondAbilityOfTurn = false, bool abilityDealsBaseDamage = true)
     {
-        if (diceValues == null || diceValues.Length == 0) return 0;
-
         int sixesCount = 0;
-        for (int i = 0; i < diceValues.Length; i++)
+        int lowDiceCount = 0;
+        if (diceValues != null)
         {
-            if (diceValues[i] == 6) sixesCount++;
+            for (int i = 0; i < diceValues.Length; i++)
+            {
+                if (diceValues[i] == 6) sixesCount++;
+                if (diceValues[i] == 1 || diceValues[i] == 2) lowDiceCount++;
+            }
         }
-        if (sixesCount == 0) return 0;
 
         int bonusDamage = 0;
         foreach (RelicSO relic in activeRelics)
         {
-            if (relic != null && relic.effectType == RelicEffectType.ExtraDamagePerSixRolled && relic.effectValue > 0)
+            if (relic == null || relic.effectValue <= 0) continue;
+
+            if (relic.effectType == RelicEffectType.ExtraDamagePerSixRolled && sixesCount > 0)
             {
                 bonusDamage += sixesCount * relic.effectValue;
+            }
+            else if (relic.effectType == RelicEffectType.ExtraDamagePerLowDie && lowDiceCount > 0)
+            {
+                bonusDamage += lowDiceCount * relic.effectValue;
+            }
+            else if (relic.effectType == RelicEffectType.SecondAbilityBonusDamage && isSecondAbilityOfTurn && abilityDealsBaseDamage)
+            {
+                bonusDamage += relic.effectValue;
             }
         }
         return bonusDamage;
@@ -381,6 +441,32 @@ public class RelicManager : MonoBehaviour
             }
         }
         return perSix;
+    }
+
+    public int GetPerLowDieDamageBonus()
+    {
+        int perLow = 0;
+        foreach (RelicSO relic in activeRelics)
+        {
+            if (relic != null && relic.effectType == RelicEffectType.ExtraDamagePerLowDie && relic.effectValue > 0)
+            {
+                perLow += relic.effectValue;
+            }
+        }
+        return perLow;
+    }
+
+    public int GetSecondAbilityDamageBonus()
+    {
+        int bonus = 0;
+        foreach (RelicSO relic in activeRelics)
+        {
+            if (relic != null && relic.effectType == RelicEffectType.SecondAbilityBonusDamage && relic.effectValue > 0)
+            {
+                bonus += relic.effectValue;
+            }
+        }
+        return bonus;
     }
 
     private void HandleConsumableDiceUsed(ConsumableDiceSO usedDice)
@@ -403,23 +489,93 @@ public class RelicManager : MonoBehaviour
 
     private void HandleAbilityExecuted(AbilitySO executedAbility, int[] diceUsed)
     {
-        if (diceUsed == null || diceUsed.Length == 0) return;
-
         int sixesCount = 0;
-        for (int i = 0; i < diceUsed.Length; i++)
+        int lowDiceCount = 0;
+        if (diceUsed != null)
         {
-            if (diceUsed[i] == 6) sixesCount++;
+            for (int i = 0; i < diceUsed.Length; i++)
+            {
+                if (diceUsed[i] == 6) sixesCount++;
+                if (diceUsed[i] == 1 || diceUsed[i] == 2) lowDiceCount++;
+            }
         }
 
-        if (sixesCount <= 0) return;
+        TurnManager tm = FindFirstObjectByType<TurnManager>();
+        HealthSystem playerHp = tm != null ? tm.playerHealth : null;
+        EnemyController enemyCtrl = tm != null ? tm.enemyController : null;
+        DiceManager dm = tm != null && tm.diceManager != null ? tm.diceManager : FindFirstObjectByType<DiceManager>();
+        // HandleAbilityExecuted se invoca justo antes de NotifyAbilityExecutedInTurn(), por lo que AbilitiesPlayedThisTurn == 0 en la 1ª jugada y == 1 en la 2ª
+        int playedBeforeIncrement = tm != null ? tm.AbilitiesPlayedThisTurn : 0;
+        bool isFirstAbility = playedBeforeIncrement == 0;
+        bool isSecondAbility = playedBeforeIncrement == 1;
+        bool dealtDamage = executedAbility != null && (executedAbility.DealsDamage() || sixesCount > 0 || lowDiceCount > 0);
 
         foreach (RelicSO relic in activeRelics)
         {
-            if (relic == null) continue;
-            if (relic.effectType == RelicEffectType.ExtraDamagePerSixRolled && relic.effectValue > 0)
+            if (relic == null || relic.effectValue <= 0) continue;
+
+            switch (relic.effectType)
             {
-                Debug.Log($"[Reliquia: {relic.relicName}] ¡{sixesCount} dado(s) con valor 6! (+{sixesCount * relic.effectValue} de daño extra).");
-                NotifyRelicTriggered(relic);
+                case RelicEffectType.ExtraDamagePerSixRolled:
+                    if (sixesCount > 0)
+                    {
+                        Debug.Log($"[Reliquia: {relic.relicName}] ¡{sixesCount} dado(s) con valor 6! (+{sixesCount * relic.effectValue} de daño extra).");
+                        NotifyRelicTriggered(relic);
+                    }
+                    break;
+
+                case RelicEffectType.ExtraDamagePerLowDie:
+                    if (lowDiceCount > 0)
+                    {
+                        Debug.Log($"[Reliquia: {relic.relicName}] ¡{lowDiceCount} dado(s) bajo(s)! (+{lowDiceCount * relic.effectValue} de daño extra).");
+                        NotifyRelicTriggered(relic);
+                    }
+                    break;
+
+                case RelicEffectType.SecondAbilityBonusDamage:
+                    if (isSecondAbility && dealtDamage)
+                    {
+                        Debug.Log($"[Reliquia: {relic.relicName}] ¡2ª habilidad del turno! (+{relic.effectValue} de daño extra).");
+                        NotifyRelicTriggered(relic);
+                    }
+                    break;
+
+                case RelicEffectType.PoisonOnAnyDamageAbility:
+                    if (dealtDamage && enemyCtrl != null && (enemyCtrl.Health == null || !enemyCtrl.Health.IsDead))
+                    {
+                        enemyCtrl.ApplySingleStatusEffect(StatusEffectType.Poison, relic.effectValue);
+                        Debug.Log($"[Reliquia: {relic.relicName}] Habilidad ofensiva -> +{relic.effectValue} Veneno.");
+                        NotifyRelicTriggered(relic);
+                    }
+                    break;
+
+                case RelicEffectType.ShieldOnAnyAbilityExecuted:
+                    if (playerHp != null && !playerHp.IsDead)
+                    {
+                        playerHp.AddShield(relic.effectValue);
+                        Debug.Log($"[Reliquia: {relic.relicName}] Habilidad ejecutada -> +{relic.effectValue} Escudo.");
+                        NotifyRelicTriggered(relic);
+                    }
+                    break;
+
+                case RelicEffectType.ExtraDieOnFirstAbilityExecuted:
+                    if (isFirstAbility && dm != null)
+                    {
+                        dm.GrantExtraDiceForCurrentTurn(relic.effectValue);
+                        Debug.Log($"[Reliquia: {relic.relicName}] 1ª habilidad ejecutada -> +{relic.effectValue} dado(s) d6 extra.");
+                        NotifyRelicTriggered(relic);
+                    }
+                    break;
+
+                case RelicEffectType.HealOnSixUsed:
+                    if (sixesCount > 0 && playerHp != null && !playerHp.IsDead)
+                    {
+                        int healTotal = sixesCount * relic.effectValue;
+                        playerHp.Heal(healTotal);
+                        Debug.Log($"[Reliquia: {relic.relicName}] {sixesCount} dado(s) de 6 -> +{healTotal} HP.");
+                        NotifyRelicTriggered(relic);
+                    }
+                    break;
             }
         }
     }
