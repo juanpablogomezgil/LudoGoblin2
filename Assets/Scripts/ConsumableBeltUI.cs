@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using TMPro;
+using MoreMountains.Feedbacks;
 
 public class ConsumableBeltUI : MonoBehaviour
 {
@@ -14,6 +15,7 @@ public class ConsumableBeltUI : MonoBehaviour
     private List<Button> itemButtons = new List<Button>();
     private List<Image> itemIcons = new List<Image>();
     private List<TextMeshProUGUI> itemCountBadges = new List<TextMeshProUGUI>();
+    private List<MMF_Player> itemClickFeedbacks = new List<MMF_Player>();
 
     private RectTransform tooltipPanel;
     private TextMeshProUGUI tooltipText;
@@ -123,6 +125,7 @@ public class ConsumableBeltUI : MonoBehaviour
             itemButtons.Add(btn);
             itemIcons.Add(iconImg);
             itemCountBadges.Add(badgeTmp);
+            itemClickFeedbacks.Add(FeelFeedbackFactory.CreatePunchScalePlayer(btnObj, btnObj.transform, 1.22f, 0.18f, "Feel_ConsumableClick"));
         }
 
         BuildTooltipUI();
@@ -236,6 +239,10 @@ public class ConsumableBeltUI : MonoBehaviour
 
         entry.count--;
         AudioManager.Instance?.PlaySpecialDiceUseSound();
+        if (index >= 0 && index < itemClickFeedbacks.Count)
+        {
+            itemClickFeedbacks[index]?.PlayFeedbacks();
+        }
         diceManager.SpawnConsumableDice(entry.diceData);
 
         RefreshUI();

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using MoreMountains.Feedbacks;
 
 public class HealthSystem : MonoBehaviour
 {
@@ -10,6 +11,12 @@ public class HealthSystem : MonoBehaviour
 
     [Header("Animación SPUM")]
     public Animator unitAnimator; // Arrastraremos el prefab de SPUM aquí
+
+    [Header("Feel Feedbacks")]
+    public MMF_Player damageFeedback;
+    public MMF_Player healFeedback;
+    public MMF_Player shieldFeedback;
+    public MMF_Player deathFeedback;
 
     // Eventos que se disparan al cambiar la vida, escudo, estados o al morir
     public event Action OnHealthChanged;
@@ -34,6 +41,19 @@ public class HealthSystem : MonoBehaviour
         {
             unitAnimator = GetComponentInChildren<Animator>();
         }
+        EnsureFeelFeedbacks();
+    }
+
+    private void EnsureFeelFeedbacks()
+    {
+        if (damageFeedback == null)
+            damageFeedback = FeelFeedbackFactory.CreateCombatImpactPlayer(gameObject, transform, 0.18f, 0.14f, 0.03f, 0.22f, "Feel_Damage");
+        if (healFeedback == null)
+            healFeedback = FeelFeedbackFactory.CreateSquashStretchPlayer(gameObject, transform, 1.16f, 0.2f, "Feel_Heal");
+        if (shieldFeedback == null)
+            shieldFeedback = FeelFeedbackFactory.CreatePunchScalePlayer(gameObject, transform, 1.12f, 0.18f, "Feel_Shield");
+        if (deathFeedback == null)
+            deathFeedback = FeelFeedbackFactory.CreateCombatImpactPlayer(gameObject, transform, 0.35f, 0.25f, 0.06f, 0.35f, "Feel_Death");
     }
 
     public void InitializeHealth(int maxHp, int currentHp = -1)
@@ -77,6 +97,7 @@ public class HealthSystem : MonoBehaviour
             {
                 unitAnimator.SetTrigger("3_Damaged");
             }
+            damageFeedback?.PlayFeedbacks();
         }
 
         OnHealthChanged?.Invoke();
@@ -93,6 +114,7 @@ public class HealthSystem : MonoBehaviour
 
         currentHealth = Mathf.Min(currentHealth + amount, maxHealth);
         AudioManager.Instance?.PlayHealSound();
+        healFeedback?.PlayFeedbacks();
         Debug.Log($"{gameObject.name} recupera {amount} HP ({currentHealth}/{maxHealth}).");
         OnHealthChanged?.Invoke();
     }
@@ -103,6 +125,7 @@ public class HealthSystem : MonoBehaviour
 
         currentShield += amount;
         AudioManager.Instance?.PlayShieldBlockSound();
+        shieldFeedback?.PlayFeedbacks();
         Debug.Log($"{gameObject.name} gana {amount} de Escudo (Total: {currentShield}).");
         OnHealthChanged?.Invoke();
     }
@@ -201,6 +224,7 @@ public class HealthSystem : MonoBehaviour
     private void Die()
     {
         AudioManager.Instance?.PlayDeathSound();
+        deathFeedback?.PlayFeedbacks();
         if (unitAnimator != null)
         {
             unitAnimator.SetTrigger("4_Death");

@@ -3,6 +3,7 @@ using System.Collections;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
 using TMPro;
+using MoreMountains.Feedbacks;
 
 // Definimos todas las fases posibles del combate
 public enum BattleState
@@ -30,6 +31,11 @@ public class TurnManager : MonoBehaviour
     [Header("Interfaz de Usuario")]
     public Button endTurnButton;
     public TextMeshProUGUI turnBannerText;
+
+    [Header("Feel Feedbacks")]
+    public MMF_Player turnBannerFeedback;
+    public MMF_Player victoryFeedback;
+    public MMF_Player defeatFeedback;
 
     private HealthSystem enemyHealth;
     private GameObject endOfBattlePanel;
@@ -108,6 +114,8 @@ public class TurnManager : MonoBehaviour
         {
             rouletteManager.rouletteWheel.anchoredPosition = new Vector2(0f, 235f);
             rouletteManager.rouletteWheel.sizeDelta = new Vector2(210f, 210f);
+            rouletteManager.sliceRadius = 66f;
+            rouletteManager.ConfigureDynamicSegments(rouletteManager.targetSegmentCount);
             rouletteManager.SyncPointerPosition();
         }
 
@@ -202,6 +210,18 @@ public class TurnManager : MonoBehaviour
         turnBannerText.outlineWidth = 0.25f;
         turnBannerText.outlineColor = Color.black;
         turnBannerText.raycastTarget = false;
+
+        EnsureTurnFeelFeedbacks();
+    }
+
+    private void EnsureTurnFeelFeedbacks()
+    {
+        if (turnBannerFeedback == null && turnBannerText != null)
+            turnBannerFeedback = FeelFeedbackFactory.CreatePunchScalePlayer(gameObject, turnBannerText.transform, 1.08f, 0.16f, "Feel_TurnBanner");
+        if (victoryFeedback == null && turnBannerText != null)
+            victoryFeedback = FeelFeedbackFactory.CreateSquashStretchPlayer(gameObject, turnBannerText.transform, 1.25f, 0.3f, "Feel_Victory");
+        if (defeatFeedback == null && turnBannerText != null)
+            defeatFeedback = FeelFeedbackFactory.CreateCombatImpactPlayer(gameObject, turnBannerText.transform, 0.25f, 0.25f, 0.05f, 8f, "Feel_Defeat");
     }
 
     private void SetBannerMessage(string message)
@@ -209,6 +229,7 @@ public class TurnManager : MonoBehaviour
         if (turnBannerText != null)
         {
             turnBannerText.text = message;
+            turnBannerFeedback?.PlayFeedbacks();
         }
     }
 
@@ -480,6 +501,7 @@ public class TurnManager : MonoBehaviour
         {
             state = BattleState.Won;
             AudioManager.Instance?.PlayVictorySound();
+            victoryFeedback?.PlayFeedbacks();
             StopAllCoroutines();
             DisableCombatControls();
             Debug.Log("¡Victoria! Abriendo menú de recompensas...");
@@ -490,6 +512,7 @@ public class TurnManager : MonoBehaviour
         {
             state = BattleState.Lost;
             AudioManager.Instance?.PlayDefeatSound();
+            defeatFeedback?.PlayFeedbacks();
             StopAllCoroutines();
             DisableCombatControls();
             Debug.Log("Permadeath: Has perdido todo el progreso de la partida.");

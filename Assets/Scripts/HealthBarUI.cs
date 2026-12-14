@@ -2,6 +2,7 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro; // Necesario para TextMeshPro
+using MoreMountains.Feedbacks;
 
 public class HealthBarUI : MonoBehaviour
 {
@@ -13,7 +14,15 @@ public class HealthBarUI : MonoBehaviour
     [SerializeField] private TextMeshProUGUI nameText;
     [SerializeField] private StatusEffectHUD statusEffectHUD;
 
+    [Header("Feel Feedbacks")]
+    public MMF_Player barPulseFeedback;
+
     private EnemyController linkedEnemy;
+    private int lastObservedHealth = -1;
+    private int lastObservedShield = -1;
+
+    public HealthSystem LinkedHealthSystem => healthSystem;
+    public RectTransform HealthSliderRect => healthSlider != null ? healthSlider.GetComponent<RectTransform>() : GetComponent<RectTransform>();
 
     private void OnEnable()
     {
@@ -29,6 +38,10 @@ public class HealthBarUI : MonoBehaviour
         EnsureEnemyNameTextExists();
         AlignHealthTextWithSlider();
         EnsureStatusHUDExists();
+        if (barPulseFeedback == null && healthSlider != null)
+        {
+            barPulseFeedback = FeelFeedbackFactory.CreatePunchScalePlayer(gameObject, healthSlider.transform, 1.07f, 0.16f, "Feel_BarPulse");
+        }
         UpdateUI();
     }
 
@@ -146,6 +159,14 @@ public class HealthBarUI : MonoBehaviour
             healthSlider.maxValue = healthSystem.MaxHealth;
             healthSlider.value = healthSystem.CurrentHealth;
         }
+
+        if ((lastObservedHealth >= 0 && lastObservedHealth != healthSystem.CurrentHealth) ||
+            (lastObservedShield >= 0 && lastObservedShield != healthSystem.CurrentShield))
+        {
+            barPulseFeedback?.PlayFeedbacks();
+        }
+        lastObservedHealth = healthSystem.CurrentHealth;
+        lastObservedShield = healthSystem.CurrentShield;
 
         string statusSummary = BuildStatusSummary();
 

@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using TMPro;
+using MoreMountains.Feedbacks;
 
 public class BuildScreenController : MonoBehaviour
 {
@@ -34,6 +35,9 @@ public class BuildScreenController : MonoBehaviour
     private bool isShowingMapView = true;
     private bool isInsideShopNode = false;
     private List<RelicSO> shopRelicOffers = new List<RelicSO>();
+
+    [Header("Feel Feedbacks")]
+    public MMF_Player headerPulseFeedback;
 
     private void Start()
     {
@@ -149,6 +153,10 @@ public class BuildScreenController : MonoBehaviour
 
         // Cabecera compartida (HP, Oro, Piso actual)
         headerStatsText = CreateText(bgObj.transform, "CASINO-MAZMORRA DEL REY GOBLIN", new Vector2(0f, 472f), new Vector2(1500f, 74f), 30f, new Color(1f, 0.86f, 0.3f, 1f));
+        if (headerPulseFeedback == null && headerStatsText != null)
+        {
+            headerPulseFeedback = FeelFeedbackFactory.CreatePunchScalePlayer(gameObject, headerStatsText.transform, 1.08f, 0.18f, "Feel_ShopHeaderPulse");
+        }
 
         BuildMapViewUI(bgObj.transform);
         BuildRouletteAndShopViewUI(bgObj.transform);
@@ -270,6 +278,7 @@ public class BuildScreenController : MonoBehaviour
                 GameManager.Instance.gold -= 15;
                 GameManager.Instance.playerCurrentHealth = Mathf.Min(GameManager.Instance.playerMaxHealth, GameManager.Instance.playerCurrentHealth + 25);
                 AudioManager.Instance?.PlayHealSound();
+                headerPulseFeedback?.PlayFeedbacks();
                 GameManager.Instance.SaveRun();
                 RefreshAll();
             }
@@ -437,6 +446,7 @@ public class BuildScreenController : MonoBehaviour
         GameManager.Instance.gold -= item.Price;
         item.count++;
         AudioManager.Instance?.PlayShopBuySound();
+        headerPulseFeedback?.PlayFeedbacks();
         GameManager.Instance.SaveRun();
         RefreshAll();
     }

@@ -3,6 +3,7 @@ using UnityEngine.UI;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
+using MoreMountains.Feedbacks;
 
 public class RouletteManager : MonoBehaviour
 {
@@ -26,6 +27,10 @@ public class RouletteManager : MonoBehaviour
     [Header("Referencias")]
     public Button rouletteButton; 
     public TurnManager turnManager; 
+
+    [Header("Feel Feedbacks")]
+    public MMF_Player spinStartFeedback;
+    public MMF_Player spinStopFeedback;
 
     private bool isSpinning = false;
     private int remainingSpinsThisTurn = 1;
@@ -59,6 +64,19 @@ public class RouletteManager : MonoBehaviour
         ConfigureDynamicSegments(targetSegmentCount);
         EnsurePointerIndicatorExists();
         PopulateSlicesFromDeck();
+        EnsureFeelFeedbacks();
+    }
+
+    private void EnsureFeelFeedbacks()
+    {
+        if (spinStartFeedback == null && rouletteWheel != null)
+        {
+            spinStartFeedback = FeelFeedbackFactory.CreateSquashStretchPlayer(gameObject, rouletteWheel, 1.15f, 0.22f, "Feel_RouletteSpinStart");
+        }
+        if (spinStopFeedback == null && rouletteWheel != null)
+        {
+            spinStopFeedback = FeelFeedbackFactory.CreatePunchScalePlayer(gameObject, rouletteWheel, 1.16f, 0.24f, "Feel_RouletteSpinStop");
+        }
     }
 
     public Sprite GetDefaultAbilityIcon()
@@ -397,7 +415,8 @@ public class RouletteManager : MonoBehaviour
         roulettePointer.pivot = new Vector2(0.5f, 0.85f);
         roulettePointer.sizeDelta = new Vector2(56f, 44f);
 
-        pointerBaseAnchoredPos = rouletteWheel.anchoredPosition + new Vector2(0f, (rouletteWheel.sizeDelta.y * 0.5f) + 20f);
+        float halfWheelHeight = (rouletteWheel.sizeDelta.y * 0.5f) * Mathf.Abs(rouletteWheel.localScale.y);
+        pointerBaseAnchoredPos = rouletteWheel.anchoredPosition + new Vector2(0f, halfWheelHeight + 22f);
         if (!isSpinning)
         {
             roulettePointer.anchoredPosition = pointerBaseAnchoredPos;
@@ -610,11 +629,13 @@ public class RouletteManager : MonoBehaviour
 
         ConfigureDynamicSegments(targetSegmentCount);
         PopulateSlicesFromDeck();
+        SyncPointerPosition();
 
         int activeCount = Mathf.Min(targetSegmentCount, rouletteSlices.Count);
         int winningIndex = Random.Range(0, activeCount);
 
         AudioManager.Instance?.PlayRouletteSpin();
+        spinStartFeedback?.PlayFeedbacks();
         StartCoroutine(SpinCoroutine(winningIndex, activeCount));
     }
 
@@ -797,6 +818,7 @@ public class RouletteManager : MonoBehaviour
             OnRouletteResultSelected?.Invoke(primarySelectedAbility);
         }
 
+        spinStopFeedback?.PlayFeedbacks();
         isSpinning = false;
 
         if (turnManager != null)

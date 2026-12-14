@@ -22,6 +22,7 @@ public class EnemyIntentUI : MonoBehaviour
 
     [Header("Posición sobre el Enemigo")]
     public Vector3 worldHeadOffset = new Vector3(0f, 2.7f, 0f);
+    public Vector2 healthBarOffset = new Vector2(0f, -118f);
     public float floatAmplitude = 4f;
     public float floatFrequency = 3.2f;
 
@@ -30,6 +31,7 @@ public class EnemyIntentUI : MonoBehaviour
     private TextMeshProUGUI tooltipText;
     private Vector2 baseAnchoredPos;
     private bool autoTrackEnemyHead = true;
+    private bool isAutoCreatedContainer = false;
     private bool isSubscribed = false;
 
     public void Initialize(EnemyController enemy)
@@ -101,13 +103,14 @@ public class EnemyIntentUI : MonoBehaviour
         if (mainCanvas == null) mainCanvas = FindFirstObjectByType<Canvas>();
         if (mainCanvas == null) return;
 
-        if (intentContainer != null)
+        if (intentContainer != null && !isAutoCreatedContainer)
         {
             autoTrackEnemyHead = false;
             baseAnchoredPos = intentContainer.anchoredPosition;
         }
         else
         {
+            isAutoCreatedContainer = true;
             autoTrackEnemyHead = true;
             Transform existing = mainCanvas.transform.Find("EnemyIntentBadge");
             if (existing != null)
@@ -202,6 +205,25 @@ public class EnemyIntentUI : MonoBehaviour
             return;
         }
 
+        // Posicionar justo debajo de la barra de vida del enemigo (debajo de los iconos de estado)
+        HealthSystem enemyHs = targetEnemy.Health != null ? targetEnemy.Health : targetEnemy.GetComponent<HealthSystem>();
+        HealthBarUI[] allBars = FindObjectsByType<HealthBarUI>(FindObjectsSortMode.None);
+        foreach (HealthBarUI bar in allBars)
+        {
+            if (bar != null && bar.LinkedHealthSystem == enemyHs && bar.HealthSliderRect != null)
+            {
+                RectTransform sliderRt = bar.HealthSliderRect;
+                RectTransform canvasRt = mainCanvas.GetComponent<RectTransform>();
+                Camera uiCam = mainCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : mainCanvas.worldCamera;
+                Vector2 screenPt = RectTransformUtility.WorldToScreenPoint(uiCam, sliderRt.position);
+                if (RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRt, screenPt, uiCam, out Vector2 localPt))
+                {
+                    baseAnchoredPos = localPt + healthBarOffset;
+                    return;
+                }
+            }
+        }
+
         Camera worldCam = Camera.main;
         if (worldCam == null)
         {
@@ -210,15 +232,15 @@ public class EnemyIntentUI : MonoBehaviour
         }
 
         Vector3 worldHead = targetEnemy.transform.position + worldHeadOffset;
-        Vector3 screenPt = worldCam.WorldToScreenPoint(worldHead);
-        RectTransform canvasRt = mainCanvas.GetComponent<RectTransform>();
-        Camera uiCam = mainCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : mainCanvas.worldCamera;
+        Vector3 worldScreenPt = worldCam.WorldToScreenPoint(worldHead);
+        RectTransform fallbackCanvasRt = mainCanvas.GetComponent<RectTransform>();
+        Camera fallbackUiCam = mainCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : mainCanvas.worldCamera;
 
-        if (RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRt, screenPt, uiCam, out Vector2 localPt))
+        if (RectTransformUtility.ScreenPointToLocalPointInRectangle(fallbackCanvasRt, worldScreenPt, fallbackUiCam, out Vector2 fallbackPt))
         {
-            localPt.x = Mathf.Clamp(localPt.x, 320f, 860f);
-            localPt.y = Mathf.Clamp(localPt.y, 40f, 195f);
-            baseAnchoredPos = localPt;
+            fallbackPt.x = Mathf.Clamp(fallbackPt.x, 320f, 860f);
+            fallbackPt.y = Mathf.Clamp(fallbackPt.y, 40f, 195f);
+            baseAnchoredPos = fallbackPt;
         }
         else
         {

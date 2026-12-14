@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using TMPro;
+using MoreMountains.Feedbacks;
 
 public enum SpecialDiceBonusType
 {
@@ -20,6 +21,11 @@ public class DiceDraggable : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
     public SpecialDiceBonusType bonusType = SpecialDiceBonusType.None;
     public string diceDisplayName = "d6";
     public ConsumableDiceSO consumableData;
+
+    [Header("Feel Feedbacks")]
+    public MMF_Player spawnFeedback;
+    public MMF_Player pickupFeedback;
+    public MMF_Player returnFeedback;
     
     private RectTransform rectTransform;
     private CanvasGroup canvasGroup;
@@ -37,6 +43,17 @@ public class DiceDraggable : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
         
         // Buscamos el Canvas principal para escalar el movimiento correctamente
         mainCanvas = GetComponentInParent<Canvas>(); 
+        EnsureFeelFeedbacks();
+    }
+
+    private void EnsureFeelFeedbacks()
+    {
+        if (spawnFeedback == null)
+            spawnFeedback = FeelFeedbackFactory.CreateSquashStretchPlayer(gameObject, transform, 1.28f, 0.22f, "Feel_DiceSpawn");
+        if (pickupFeedback == null)
+            pickupFeedback = FeelFeedbackFactory.CreatePunchScalePlayer(gameObject, transform, 1.18f, 0.14f, "Feel_DicePickup");
+        if (returnFeedback == null)
+            returnFeedback = FeelFeedbackFactory.CreatePositionShakePlayer(gameObject, transform, 0.18f, 12f, 38f, Vector3.right, "Feel_DiceReturn");
     }
 
     public void SetupDice(int value, SpecialDiceBonusType specialBonus = SpecialDiceBonusType.None, string labelPrefix = "")
@@ -81,6 +98,9 @@ public class DiceDraggable : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
                 _ => Color.white
             };
         }
+
+        EnsureFeelFeedbacks();
+        spawnFeedback?.PlayFeedbacks();
     }
 
     public void ApplySpecialBonus(HealthSystem playerHealth, EnemyController targetEnemy)
@@ -130,6 +150,7 @@ public class DiceDraggable : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
         if (mainCanvas == null) return;
 
         AudioManager.Instance?.PlayDicePickup();
+        pickupFeedback?.PlayFeedbacks();
 
         // Verificamos de forma segura si el padre NO es una ranura
         if (transform.parent != null && !transform.parent.TryGetComponent(out AbilitySlot slot))
@@ -183,6 +204,7 @@ public class DiceDraggable : MonoBehaviour, IBeginDragHandler, IDragHandler, IEn
             }
         }
         DiceManager.NotifyDicePoolChanged();
+        returnFeedback?.PlayFeedbacks();
     }
 
     public void OnDrag(PointerEventData eventData)

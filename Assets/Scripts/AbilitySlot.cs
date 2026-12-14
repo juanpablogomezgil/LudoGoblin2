@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using TMPro;
+using MoreMountains.Feedbacks;
 
 public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IPointerExitHandler
 {
@@ -20,6 +21,11 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
     public EnemyController targetEnemy;
     public HealthSystem playerHealth;
     public TurnManager turnManager;
+
+    [Header("Feel Feedbacks")]
+    public MMF_Player dropDiceFeedback;
+    public MMF_Player executeFeedback;
+    public MMF_Player rejectFeedback;
 
     private bool isUsed = false; // Controla si la ranura ya se activó este turno
     private bool isImpossibleCurrentTable = false;
@@ -66,6 +72,17 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
         EnsureInfoTextExists();
         EnsureAbilityIconImageExists();
         EnsureTooltipExists();
+        EnsureFeelFeedbacks();
+    }
+
+    private void EnsureFeelFeedbacks()
+    {
+        if (dropDiceFeedback == null)
+            dropDiceFeedback = FeelFeedbackFactory.CreatePunchScalePlayer(gameObject, transform, 1.08f, 0.14f, "Feel_SlotDropDice");
+        if (executeFeedback == null)
+            executeFeedback = FeelFeedbackFactory.CreatePunchScalePlayer(gameObject, transform, 1.15f, 0.22f, "Feel_SlotExecute");
+        if (rejectFeedback == null)
+            rejectFeedback = FeelFeedbackFactory.CreatePositionShakePlayer(gameObject, transform, 0.22f, 14f, 40f, Vector3.right, "Feel_SlotReject");
     }
 
     private void Start()
@@ -352,6 +369,7 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
             droppedDice.transform.localPosition = Vector3.zero;
             slottedDice.Add(droppedDice);
             AudioManager.Instance?.PlayDicePlace();
+            dropDiceFeedback?.PlayFeedbacks();
 
             if (droppedDice.TryGetComponent(out CanvasGroup cg))
             {
@@ -368,6 +386,7 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
             }
             else if (slottedDice.Count >= abilityData.maxDiceSlots || abilityData.IsImpossibleToComplete(currentValues))
             {
+                rejectFeedback?.PlayFeedbacks();
                 ReturnAllSlottedDice();
                 Debug.Log($"Jugada no válida para {abilityData.abilityName}. Dados devueltos al Dadopool.");
                 RefreshSlotPreview();
@@ -453,6 +472,7 @@ public class AbilitySlot : MonoBehaviour, IDropHandler, IPointerEnterHandler, IP
         // 1. Daño (incluyendo bonos de reliquias como Dado Cargado de Obsidiana y Debilidad) y Estados Alterados
         if (targetEnemy != null)
         {
+            executeFeedback?.PlayFeedbacks();
             ComputeDamageBreakdown(finalDiceValues, out _, out int preVulnDamage, out _);
             if (preVulnDamage > 0)
             {
