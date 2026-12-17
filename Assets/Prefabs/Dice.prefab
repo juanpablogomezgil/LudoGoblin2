@@ -150,6 +150,7 @@ GameObject:
   - component: {fileID: 4829385644053961062}
   - component: {fileID: 916670125987377176}
   - component: {fileID: 1997498842829512357}
+  - component: {fileID: 3106803660824116862}
   m_Layer: 5
   m_Name: Dice
   m_TagString: Untagged
@@ -241,3 +242,32 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DiceDraggable
   diceValue: 6
   valueText: {fileID: 127459180183095648}
+  bonusType: 0
+  diceDisplayName: d6
+  consumableData: {fileID: 0}
+  spawnFeedback: {fileID: 0}
+  pickupFeedback: {fileID: 0}
+  returnFeedback: {fileID: 0}
+  originalParent: {fileID: 0}
+  originalSiblingIndex: 0
+--- !u!114 &3106803660824116862
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6568030987254832022}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 173df4eddbf3112488ad8044b2b4c6e2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DiceVisualHelper
+  diceImage: {fileID: 4829385644053961062}
+  valueText: {fileID: 127459180183095648}
+  faceSprites:
+  - {fileID: -4300554297836054132, guid: 163defe6c202281499991cfa6c8b0c79, type: 3}
+  - {fileID: -1614724279528449620, guid: 163defe6c202281499991cfa6c8b0c79, type: 3}
+  - {fileID: 401242243446803769, guid: 163defe6c202281499991cfa6c8b0c79, type: 3}
+  - {fileID: -6051314521707937692, guid: 163defe6c202281499991cfa6c8b0c79, type: 3}
+  - {fileID: -668879444403498144, guid: 163defe6c202281499991cfa6c8b0c79, type: 3}
+  - {fileID: -57294144485872295, guid: 163defe6c202281499991cfa6c8b0c79, type: 3}

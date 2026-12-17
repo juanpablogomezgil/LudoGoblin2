@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ConsumableDiceSO
   id: iron_master
   diceName: Dado Hierro Maestro
-  icon: {fileID: 0}
+  icon: {fileID: 1723751649766694210, guid: 0020a3f2b96a8d74bb27252b7fba929a, type: 3}
   isFixedValue: 0
   diceSides: 20
   fixedValue: 0

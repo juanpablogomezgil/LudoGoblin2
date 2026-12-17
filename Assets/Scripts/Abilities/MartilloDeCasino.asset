@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
   abilityName: Martillo de Casino
   description: "Si sacas un 6 exacto, inflige 8 de da\xF1o y Aturde 1 turno."
-  icon: {fileID: 3565688429636676789, guid: ca450f75bb801224d8447f76896624fe, type: 3}
+  icon: {fileID: -5622901713081898559, guid: 844bd383540b2a446b461725dc04acb1, type: 3}
   requirement: 0
   targetValue: 6
   maxDiceSlots: 1
@@ -27,3 +27,15 @@ MonoBehaviour:
   statusEffects:
   - effectType: 1
     durationOrStacks: 1
+  addCurrentShieldToDamage: 0
+  damagePerEnemyPoisonStack: 0
+  bonusDiceGrantedOnExecute: 0
+  lifestealFromDamage: 0
+  isUpgraded: 0
+  upgradedVersion: {fileID: 0}
+  upgradeTargetValueDelta: 1
+  upgradeDamageBonus: 3
+  upgradeHealBonus: 3
+  upgradeShieldBonus: 3
+  upgradeStatusStacksBonus: 1
+  baseAbilityName: 

@@ -43,4 +43,4 @@ MonoBehaviour:
     weight: 25
     animationTrigger: 2_Attack
     description: "Inflige 9 de da\xF1o y aplica 2 turnos de Debilidad."
-  SPUM: {fileID: 1803688132455973106, guid: 58c6a9c70ecc5fb47b3c54f8f5f39916, type: 3}
+  SPUM: {fileID: 5539928568262354987, guid: 2ec88754ac266fe43baa53ca8368c18e, type: 3}

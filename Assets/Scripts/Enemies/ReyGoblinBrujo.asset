@@ -24,16 +24,16 @@ MonoBehaviour:
     statusEffects: []
     weight: 45
     animationTrigger: 2_Attack
-    description: Golpe real devastador de 12 de daño.
-  - actionName: Poción de Bancarrota
+    description: "Golpe real devastador de 12 de da\xF1o."
+  - actionName: "Poci\xF3n de Bancarrota"
     actionType: 3
     value: 8
     poisonStacks: 4
     statusEffects: []
     weight: 30
     animationTrigger: 2_Attack
-    description: Inflige 8 de daño y aplica 4 cargas de Veneno.
-  - actionName: Bóveda Blindada
+    description: "Inflige 8 de da\xF1o y aplica 4 cargas de Veneno."
+  - actionName: "B\xF3veda Blindada"
     actionType: 1
     value: 10
     poisonStacks: 0
@@ -41,4 +41,4 @@ MonoBehaviour:
     weight: 25
     animationTrigger: 2_Attack
     description: Invoca una barrera de fichas de oro (+10 Escudo).
-  SPUM: {fileID: 1803688132455973106, guid: 58c6a9c70ecc5fb47b3c54f8f5f39916, type: 3}
+  SPUM: {fileID: 6240315232790319359, guid: 1084bce49f36f74418a5ed54b3f2c95e, type: 3}

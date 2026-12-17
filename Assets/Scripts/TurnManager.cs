@@ -1,8 +1,10 @@
 using UnityEngine;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
 using TMPro;
+using MoreMountains.Feedbacks;
 
 // Definimos todas las fases posibles del combate
 public enum BattleState
@@ -31,9 +33,29 @@ public class TurnManager : MonoBehaviour
     public Button endTurnButton;
     public TextMeshProUGUI turnBannerText;
 
+    [Header("Feel Feedbacks")]
+    public MMF_Player turnBannerFeedback;
+    public MMF_Player victoryFeedback;
+    public MMF_Player defeatFeedback;
+
+    public const int BaseRouletteSpinsPerTurn = 2;
+    public const int BaseAbilitiesPerTurn = 2;
+
     private HealthSystem enemyHealth;
     private GameObject endOfBattlePanel;
     private ConsumableBeltUI consumableBeltUI;
+    private RelicHUD relicHUD;
+    private EnemyIntentUI enemyIntentUI;
+    private PauseMenuController pauseMenuController;
+
+    private bool hasRolledDiceThisTurn = false;
+    private bool hasTriggeredTurnStartRelicsThisTurn = false;
+    private int abilitiesPlayedThisTurn = 0;
+
+    public int CurrentTurnNumber { get; private set; } = 0;
+    public int AbilitiesPlayedThisTurn => abilitiesPlayedThisTurn;
+    public int MaxAbilitiesPerTurn => BaseAbilitiesPerTurn;
+    public bool HasRolledDiceThisTurn => hasRolledDiceThisTurn;
 
     private void Awake()
     {
@@ -42,9 +64,10 @@ public class TurnManager : MonoBehaviour
             enemyHealth = enemyController.GetComponent<HealthSystem>();
         }
 
-        if (GetComponent<PauseMenuController>() == null)
+        pauseMenuController = GetComponent<PauseMenuController>();
+        if (pauseMenuController == null)
         {
-            gameObject.AddComponent<PauseMenuController>();
+            pauseMenuController = gameObject.AddComponent<PauseMenuController>();
         }
 
         consumableBeltUI = GetComponent<ConsumableBeltUI>();
@@ -52,18 +75,115 @@ public class TurnManager : MonoBehaviour
         {
             consumableBeltUI = gameObject.AddComponent<ConsumableBeltUI>();
         }
+
+        relicHUD = FindFirstObjectByType<RelicHUD>();
+        if (relicHUD == null)
+        {
+            relicHUD = gameObject.AddComponent<RelicHUD>();
+        }
+
+        enemyIntentUI = FindFirstObjectByType<EnemyIntentUI>();
+        if (enemyIntentUI == null)
+        {
+            enemyIntentUI = gameObject.AddComponent<EnemyIntentUI>();
+        }
     }
 
     private void OnEnable()
     {
         if (playerHealth != null) playerHealth.OnDied += HandleUnitDied;
         if (enemyHealth != null) enemyHealth.OnDied += HandleUnitDied;
+        KeybindManager.OnKeybindsChanged += RefreshEndTurnButtonLabel;
     }
 
     private void OnDisable()
     {
         if (playerHealth != null) playerHealth.OnDied -= HandleUnitDied;
         if (enemyHealth != null) enemyHealth.OnDied -= HandleUnitDied;
+        KeybindManager.OnKeybindsChanged -= RefreshEndTurnButtonLabel;
+    }
+
+    private void Update()
+    {
+        if (Time.timeScale == 0f) return;
+        if (pauseMenuController != null && pauseMenuController.IsPaused) return;
+        if (state == BattleState.Won || state == BattleState.Lost || state == BattleState.Start) return;
+
+        // 1. Atajo de teclado para Girar la Ruleta (por defecto Espacio)
+        if (KeybindManager.WasSpinPressedThisFrame() && CanSpinRouletteNow())
+        {
+            rouletteManager.SpinRoulette();
+            return;
+        }
+
+        // 2. Atajo de teclado para Terminar Turno (por defecto E)
+        if (KeybindManager.WasEndTurnPressedThisFrame() &&
+            state == BattleState.PlayerTurn &&
+            (rouletteManager == null || !rouletteManager.IsSpinning))
+        {
+            OnEndTurnButton();
+            return;
+        }
+
+        // 3. Atajos de teclado 1-9 para aplicar los dados del Dadopool en orden de izquierda a derecha
+        if (state == BattleState.PlayerTurn &&
+            (rouletteManager == null || !rouletteManager.IsSpinning) &&
+            CanExecuteAbilityNow() &&
+            diceManager != null)
+        {
+            for (int i = 0; i < KeybindManager.MaxDiceHotkeys; i++)
+            {
+                if (!KeybindManager.WasDiceHotkeyPressedThisFrame(i)) continue;
+
+                List<DiceDraggable> orderedDice = diceManager.GetAvailableTableDiceOrderedLeftToRight();
+                if (i >= 0 && i < orderedDice.Count)
+                {
+                    AbilitySlot targetSlot = GetActivePlayableAbilitySlot();
+                    if (targetSlot != null)
+                    {
+                        targetSlot.TryApplyDice(orderedDice[i]);
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    private AbilitySlot GetActivePlayableAbilitySlot()
+    {
+        if (rouletteManager != null && rouletteManager.playableSlots != null)
+        {
+            foreach (AbilitySlot slot in rouletteManager.playableSlots)
+            {
+                if (slot != null && slot.IsReadyToReceiveDice)
+                {
+                    return slot;
+                }
+            }
+        }
+
+        AbilitySlot fallback = FindFirstObjectByType<AbilitySlot>();
+        return (fallback != null && fallback.IsReadyToReceiveDice) ? fallback : null;
+    }
+
+    public bool CanExecuteAbilityNow()
+    {
+        return state == BattleState.PlayerTurn && abilitiesPlayedThisTurn < MaxAbilitiesPerTurn;
+    }
+
+    public bool CanSpinRouletteForNextAbility()
+    {
+        return abilitiesPlayedThisTurn < MaxAbilitiesPerTurn &&
+               rouletteManager != null &&
+               rouletteManager.RemainingSpinsThisTurn > 0;
+    }
+
+    public bool CanSpinRouletteNow()
+    {
+        if (rouletteManager == null || rouletteManager.IsSpinning) return false;
+        if (rouletteManager.RemainingSpinsThisTurn <= 0) return false;
+        if (abilitiesPlayedThisTurn >= MaxAbilitiesPerTurn) return false;
+        return state == BattleState.RouletteSpin || state == BattleState.PlayerTurn;
     }
 
     private void Start()
@@ -92,6 +212,9 @@ public class TurnManager : MonoBehaviour
         {
             rouletteManager.rouletteWheel.anchoredPosition = new Vector2(0f, 235f);
             rouletteManager.rouletteWheel.sizeDelta = new Vector2(210f, 210f);
+            rouletteManager.sliceRadius = 66f;
+            rouletteManager.ConfigureDynamicSegments(rouletteManager.targetSegmentCount);
+            rouletteManager.SyncPointerPosition();
         }
 
         // 2. Ranura de Habilidad Activa justo debajo de la Ruleta (centro de la pantalla, bien visible)
@@ -144,13 +267,20 @@ public class TurnManager : MonoBehaviour
             {
                 btnImg.color = new Color(0.20f, 0.68f, 0.32f, 1f);
             }
-            TextMeshProUGUI btnTmp = endTurnButton.GetComponentInChildren<TextMeshProUGUI>();
-            if (btnTmp != null)
-            {
-                btnTmp.text = "<b>FINALIZAR TURNO >></b>";
-                btnTmp.fontSize = 22f;
-                btnTmp.color = Color.white;
-            }
+            RefreshEndTurnButtonLabel();
+        }
+    }
+
+    private void RefreshEndTurnButtonLabel()
+    {
+        if (endTurnButton == null) return;
+        TextMeshProUGUI btnTmp = endTurnButton.GetComponentInChildren<TextMeshProUGUI>();
+        if (btnTmp != null)
+        {
+            string endKey = KeybindManager.GetFormattedKey(CombatKeyAction.EndTurn);
+            btnTmp.text = $"<b>FINALIZAR TURNO [{endKey}] >></b>";
+            btnTmp.fontSize = 20.5f;
+            btnTmp.color = Color.white;
         }
     }
 
@@ -185,6 +315,18 @@ public class TurnManager : MonoBehaviour
         turnBannerText.outlineWidth = 0.25f;
         turnBannerText.outlineColor = Color.black;
         turnBannerText.raycastTarget = false;
+
+        EnsureTurnFeelFeedbacks();
+    }
+
+    private void EnsureTurnFeelFeedbacks()
+    {
+        if (turnBannerFeedback == null && turnBannerText != null)
+            turnBannerFeedback = FeelFeedbackFactory.CreatePunchScalePlayer(gameObject, turnBannerText.transform, 1.08f, 0.16f, "Feel_TurnBanner");
+        if (victoryFeedback == null && turnBannerText != null)
+            victoryFeedback = FeelFeedbackFactory.CreateSquashStretchPlayer(gameObject, turnBannerText.transform, 1.25f, 0.3f, "Feel_Victory");
+        if (defeatFeedback == null && turnBannerText != null)
+            defeatFeedback = FeelFeedbackFactory.CreateCombatImpactPlayer(gameObject, turnBannerText.transform, 0.25f, 0.25f, 0.05f, 8f, "Feel_Defeat");
     }
 
     private void SetBannerMessage(string message)
@@ -192,13 +334,30 @@ public class TurnManager : MonoBehaviour
         if (turnBannerText != null)
         {
             turnBannerText.text = message;
+            turnBannerFeedback?.PlayFeedbacks();
         }
     }
 
     private IEnumerator SetupBattle()
     {
         Debug.Log("Configurando la batalla... Repartiendo cartas/dados iniciales.");
+        CurrentTurnNumber = 0;
         ApplyGameManagerProgression();
+
+        if (RelicManager.Instance != null)
+        {
+            RelicManager.Instance.TriggerStartCombat(playerHealth, enemyController);
+        }
+
+        // Planificar la primera intención del enemigo antes de que el jugador gire la ruleta o tire dados
+        if (enemyController != null)
+        {
+            enemyController.PlanNextAction();
+            if (enemyIntentUI != null)
+            {
+                enemyIntentUI.Initialize(enemyController);
+            }
+        }
 
         if (consumableBeltUI != null)
         {
@@ -207,10 +366,13 @@ public class TurnManager : MonoBehaviour
 
         string rivalName = enemyController != null ? enemyController.enemyName : "Enemigo";
         bool isBoss = enemyController != null && enemyController.enemyType == EnemyType.Boss;
+        bool isElite = enemyController != null && !isBoss && enemyController.isEliteInstance;
+        int floorNum = GameManager.Instance != null ? GameManager.Instance.currentFloor : 1;
+        int totalFloors = GameManager.Instance != null ? GameManager.Instance.totalFloors : 3;
         int roomNum = GameManager.Instance != null ? GameManager.Instance.currentRoom : 1;
         int maxRooms = GameManager.Instance != null ? GameManager.Instance.maxRooms : 6;
-        string bossTag = isBoss ? " <color=#FF6666>[JEFE]</color>" : "";
-        SetBannerMessage($"Sala {roomNum}/{maxRooms}{bossTag} — ¡Combate contra {rivalName}!");
+        string bossTag = isBoss ? " <color=#FF6666>[JEFE]</color>" : (isElite ? " <color=#FFB84D>[ÉLITE]</color>" : "");
+        SetBannerMessage($"Piso {floorNum}/{totalFloors} · Sala {roomNum}/{maxRooms}{bossTag} — ¡Combate contra {rivalName}!");
         
         yield return new WaitForSeconds(1f);
         
@@ -242,6 +404,11 @@ public class TurnManager : MonoBehaviour
             if (selectedEnemy != null)
             {
                 enemyController.SetupEnemy(selectedEnemy);
+                if (gm.isCurrentEncounterElite)
+                {
+                    enemyController.ApplyEliteScaling();
+                }
+                enemyController.ApplyFloorScaling(gm.currentFloor);
                 if (enemyHealth == null) enemyHealth = enemyController.GetComponent<HealthSystem>();
             }
             else if (enemyHealth != null)
@@ -260,21 +427,29 @@ public class TurnManager : MonoBehaviour
     {
         if (EvaluateBattleOutcome()) yield break;
 
-        // Al iniciar el turno de Kael, se limpia el escudo temporal del turno previo y se aplican sus estados (ej. Veneno)
+        // Al iniciar el turno de Kael, se limpia el escudo temporal del turno previo y se procesa el Veneno inicial
         if (playerHealth != null)
         {
             playerHealth.ClearShield();
-            playerHealth.ProcessEndOfTurnEffects();
+            playerHealth.ProcessStartOfTurnEffects();
         }
 
         if (EvaluateBattleOutcome()) yield break;
 
+        CurrentTurnNumber++;
+        hasRolledDiceThisTurn = false;
+        hasTriggeredTurnStartRelicsThisTurn = false;
+        abilitiesPlayedThisTurn = 0;
         state = BattleState.RouletteSpin;
-        Debug.Log("Fase 1: Girando la Ruleta de Habilidades...");
-        SetBannerMessage("Fase 1: Haz clic en la Ruleta para girar tu suerte");
+
+        string spinKey = KeybindManager.GetFormattedKey(CombatKeyAction.SpinRoulette);
+        Debug.Log($"Fase 1 (Turno {CurrentTurnNumber}): Girando la Ruleta de Habilidades...");
 
         if (rouletteManager != null)
         {
+            int bonusSpins = RelicManager.Instance != null ? RelicManager.Instance.GetBonusRouletteSpins() : 0;
+            rouletteManager.ResetTurnSpins(bonusSpins, BaseRouletteSpinsPerTurn);
+
             if (rouletteManager.playableSlots != null)
             {
                 foreach (AbilitySlot slot in rouletteManager.playableSlots)
@@ -283,9 +458,30 @@ public class TurnManager : MonoBehaviour
                 }
             }
             rouletteManager.EnableRouletteButton(true);
+            SetBannerMessage($"Turno {CurrentTurnNumber} — Pulsa [{spinKey}] o haz clic en la Ruleta (Giros: {rouletteManager.RemainingSpinsThisTurn} | Jugadas: 0/{MaxAbilitiesPerTurn})");
+        }
+        else
+        {
+            SetBannerMessage($"Turno {CurrentTurnNumber} — Fase 1: Haz clic en la Ruleta o pulsa [{spinKey}]");
         }
 
         yield break;
+    }
+
+    public void OnRouletteSpinFinished()
+    {
+        if (state == BattleState.Won || state == BattleState.Lost) return;
+
+        // Solo se tiran los dados UNA vez por turno (tras el primer giro del turno)
+        if (!hasRolledDiceThisTurn)
+        {
+            ContinueToDicePhase();
+        }
+        else
+        {
+            state = BattleState.PlayerTurn;
+            RefreshPlayerTurnControlsAndBanner();
+        }
     }
 
     public void ContinueToDicePhase()
@@ -298,16 +494,20 @@ public class TurnManager : MonoBehaviour
     {
         if (EvaluateBattleOutcome()) yield break;
 
-        state = BattleState.DiceRoll;
-        Debug.Log("Fase 2: Lanzando el Dadopool...");
-        SetBannerMessage("Fase 2: Lanzando dados del Dadopool...");
-
-        if (diceManager != null)
+        if (!hasRolledDiceThisTurn)
         {
-            diceManager.RollAllDice();
-        }
+            state = BattleState.DiceRoll;
+            Debug.Log("Fase 2: Lanzando el Dadopool (única tirada del turno)...");
+            SetBannerMessage("Fase 2: Lanzando dados del Dadopool...");
 
-        yield return new WaitForSeconds(0.6f); 
+            if (diceManager != null)
+            {
+                diceManager.RollAllDice();
+            }
+            hasRolledDiceThisTurn = true;
+
+            yield return new WaitForSeconds(0.6f);
+        }
 
         PlayerPhase();
     }
@@ -317,24 +517,123 @@ public class TurnManager : MonoBehaviour
         if (EvaluateBattleOutcome()) return;
 
         state = BattleState.PlayerTurn;
-        Debug.Log("Fase 3: Turno del Jugador. Esperando interacciones Drag & Drop...");
-        SetBannerMessage("Tu Turno: Arrastra dados a la habilidad o pulsa Finalizar Turno");
-        if (endTurnButton != null) endTurnButton.interactable = true;
-        if (consumableBeltUI != null) consumableBeltUI.RefreshUI();
+        Debug.Log("Fase 3: Turno del Jugador. Esperando interacciones Drag & Drop o Teclado...");
+
+        if (!hasTriggeredTurnStartRelicsThisTurn && RelicManager.Instance != null)
+        {
+            hasTriggeredTurnStartRelicsThisTurn = true;
+            RelicManager.Instance.TriggerPlayerTurnStart(CurrentTurnNumber, playerHealth, enemyController);
+        }
+
+        RefreshPlayerTurnControlsAndBanner();
     }
 
-    // Este método se llama desde el botón "EndTurnButton" en la UI de Unity (OnClick)
+    public void NotifyAbilityExecutedInTurn()
+    {
+        abilitiesPlayedThisTurn = Mathf.Min(MaxAbilitiesPerTurn, abilitiesPlayedThisTurn + 1);
+        if (state == BattleState.PlayerTurn)
+        {
+            RefreshPlayerTurnControlsAndBanner();
+        }
+    }
+
+    private void RefreshPlayerTurnControlsAndBanner()
+    {
+        if (state == BattleState.Won || state == BattleState.Lost) return;
+
+        bool canSpinAgain = CanSpinRouletteNow();
+        if (rouletteManager != null)
+        {
+            rouletteManager.EnableRouletteButton(canSpinAgain);
+        }
+
+        if (endTurnButton != null)
+        {
+            endTurnButton.interactable = state == BattleState.PlayerTurn && (rouletteManager == null || !rouletteManager.IsSpinning);
+        }
+
+        string spinKey = KeybindManager.GetFormattedKey(CombatKeyAction.SpinRoulette);
+        string endKey = KeybindManager.GetFormattedKey(CombatKeyAction.EndTurn);
+        int spinsLeft = rouletteManager != null ? rouletteManager.RemainingSpinsThisTurn : 0;
+
+        bool activeSlotAlreadyUsed = false;
+        if (rouletteManager != null && rouletteManager.playableSlots != null)
+        {
+            foreach (AbilitySlot slot in rouletteManager.playableSlots)
+            {
+                if (slot != null && slot.IsUsed)
+                {
+                    activeSlotAlreadyUsed = true;
+                    break;
+                }
+            }
+        }
+
+        if (abilitiesPlayedThisTurn >= MaxAbilitiesPerTurn)
+        {
+            SetBannerMessage($"Jugadas completadas ({abilitiesPlayedThisTurn}/{MaxAbilitiesPerTurn}) — Pulsa [{endKey}] o Finalizar Turno");
+        }
+        else if (activeSlotAlreadyUsed && canSpinAgain)
+        {
+            SetBannerMessage($"¡Habilidad {abilitiesPlayedThisTurn}/{MaxAbilitiesPerTurn} jugada! Gira de nuevo ([{spinKey}], quedan {spinsLeft}) o termina ([{endKey}])");
+        }
+        else if (canSpinAgain)
+        {
+            SetBannerMessage($"Tu Turno ({abilitiesPlayedThisTurn}/{MaxAbilitiesPerTurn} jugadas | {spinsLeft} giro(s) disp.): Usa dados [1-9], gira [{spinKey}] o termina [{endKey}]");
+        }
+        else
+        {
+            SetBannerMessage($"Tu Turno ({abilitiesPlayedThisTurn}/{MaxAbilitiesPerTurn} jugadas): Arrastra dados / [1-9] o pulsa [{endKey}] para terminar");
+        }
+
+        if (consumableBeltUI != null) consumableBeltUI.RefreshUI();
+        if (rouletteManager != null && rouletteManager.playableSlots != null)
+        {
+            foreach (AbilitySlot slot in rouletteManager.playableSlots)
+            {
+                if (slot != null) slot.RefreshSlotPreview();
+            }
+        }
+    }
+
+    // Este método se llama desde el botón "EndTurnButton" en la UI de Unity (OnClick) o con la tecla E
     public void OnEndTurnButton()
     {
-        if (state != BattleState.PlayerTurn) return; 
+        if (state != BattleState.PlayerTurn) return;
+        if (rouletteManager != null && rouletteManager.IsSpinning) return;
 
         AudioManager.Instance?.PlayButtonClick();
         if (endTurnButton != null) endTurnButton.interactable = false;
+        if (rouletteManager != null)
+        {
+            rouletteManager.EnableRouletteButton(false);
+            if (rouletteManager.playableSlots != null)
+            {
+                foreach (AbilitySlot slot in rouletteManager.playableSlots)
+                {
+                    if (slot != null && !slot.IsUsed)
+                    {
+                        slot.ReturnAllSlottedDice();
+                    }
+                }
+            }
+        }
+
+        int unusedDiceCount = diceManager != null ? diceManager.GetUnusedDiceCount() : 0;
+        if (RelicManager.Instance != null)
+        {
+            RelicManager.Instance.TriggerPlayerTurnEnd(CurrentTurnNumber, playerHealth, enemyController, unusedDiceCount);
+        }
         
         if (diceManager != null)
         {
             diceManager.ClearDice();
             Debug.Log("Mesa limpiada: dados sobrantes destruidos.");
+        }
+
+        if (playerHealth != null)
+        {
+            playerHealth.ProcessEndOfTurnEffects();
         }
 
         state = BattleState.EnemyTurn;
@@ -354,8 +653,8 @@ public class TurnManager : MonoBehaviour
 
         if (enemyController != null)
         {
-            // 1. El enemigo sufre sus efectos de inicio de turno (ej. Veneno)
-            enemyController.ProcessEndOfTurnEffects();
+            // 1. El enemigo sufre sus efectos de inicio de turno (Veneno)
+            enemyController.ProcessStartOfTurnEffects();
             yield return new WaitForSeconds(0.8f); 
 
             if (EvaluateBattleOutcome()) yield break;
@@ -367,6 +666,15 @@ public class TurnManager : MonoBehaviour
                 SetBannerMessage(enemyController.LastActionDescription);
             }
             yield return new WaitForSeconds(1.2f);
+
+            // 3. Al finalizar el turno del enemigo decaen sus estados (Stun, Debilidad, Vulnerabilidad)
+            enemyController.ProcessEndOfTurnEffects();
+
+            // 4. Planifica por adelantado su siguiente acción para el nuevo turno del jugador
+            if (enemyHealth == null || !enemyHealth.IsDead)
+            {
+                enemyController.PlanNextAction();
+            }
         }
 
         if (EvaluateBattleOutcome()) yield break;
@@ -399,6 +707,7 @@ public class TurnManager : MonoBehaviour
         {
             state = BattleState.Won;
             AudioManager.Instance?.PlayVictorySound();
+            victoryFeedback?.PlayFeedbacks();
             StopAllCoroutines();
             DisableCombatControls();
             Debug.Log("¡Victoria! Abriendo menú de recompensas...");
@@ -409,6 +718,7 @@ public class TurnManager : MonoBehaviour
         {
             state = BattleState.Lost;
             AudioManager.Instance?.PlayDefeatSound();
+            defeatFeedback?.PlayFeedbacks();
             StopAllCoroutines();
             DisableCombatControls();
             Debug.Log("Permadeath: Has perdido todo el progreso de la partida.");
@@ -423,6 +733,7 @@ public class TurnManager : MonoBehaviour
         if (rouletteManager != null) rouletteManager.EnableRouletteButton(false);
         if (diceManager != null) diceManager.ClearDice();
         if (consumableBeltUI != null) consumableBeltUI.RefreshUI();
+        if (enemyIntentUI != null) enemyIntentUI.RefreshIntentDisplay(null);
     }
 
     private void ShowEndOfBattleOverlay(bool victory)
@@ -452,22 +763,44 @@ public class TurnManager : MonoBehaviour
         titleRt.offsetMin = new Vector2(20f, 0f);
         titleRt.offsetMax = new Vector2(-20f, 0f);
 
+        int floorNum = GameManager.Instance != null ? GameManager.Instance.currentFloor : 1;
+        int totalFloors = GameManager.Instance != null ? GameManager.Instance.totalFloors : GameManager.TotalDungeonFloors;
         int roomNum = GameManager.Instance != null ? GameManager.Instance.currentRoom : 1;
-        int goldEarned = 25 + (roomNum * 10);
+        bool isBoss = enemyController != null && enemyController.enemyType == EnemyType.Boss;
+        bool wasElite = !isBoss && ((GameManager.Instance != null && GameManager.Instance.isCurrentEncounterElite) ||
+                                    (enemyController != null && enemyController.isEliteInstance));
+        int goldEarned = 25 + (roomNum * 8) + ((floorNum - 1) * 10) + (wasElite ? 20 : 0) + (isBoss ? 35 : 0);
+        string eliteBonusText = wasElite ? " + Reliquia de Élite" : "";
 
         TextMeshProUGUI titleTmp = titleObj.GetComponent<TextMeshProUGUI>();
         titleTmp.alignment = TextAlignmentOptions.Center;
-        titleTmp.fontSize = 24f;
-        titleTmp.text = victory
-            ? $"<color=#66FF66><b>¡SALA {roomNum} SUPERADA!</b></color>\n<size=70%>Recompensa: +{goldEarned} Oro</size>"
-            : "<color=#FF5555><b>HAS CAÍDO EN EL CASINO</b></color>\n<size=70%>Muerte Permanente (Permadeath)</size>";
+        titleTmp.fontSize = 22.5f;
+        if (victory)
+        {
+            if (isBoss && floorNum < totalFloors)
+            {
+                titleTmp.text = $"<color=#66FF66><b>¡JEFE DEL PISO {floorNum} DERROTADO!</b></color>\n<size=68%>+{goldEarned} Oro + Reliquia de Jefe +15 HP\n¡Avanzas al Piso {floorNum + 1}/{totalFloors}!</size>";
+            }
+            else if (isBoss)
+            {
+                titleTmp.text = $"<color=#66FF66><b>¡REY GOBLIN DERROTADO (PISO {floorNum}/{totalFloors})!</b></color>\n<size=68%>¡Has conquistado los 3 Pisos del Casino-Mazmorra!</size>";
+            }
+            else
+            {
+                titleTmp.text = $"<color=#66FF66><b>¡PISO {floorNum} · SALA {roomNum} SUPERADA!</b></color>\n<size=70%>Recompensa: +{goldEarned} Oro{eliteBonusText}</size>";
+            }
+        }
+        else
+        {
+            titleTmp.text = "<color=#FF5555><b>HAS CAÍDO EN EL CASINO</b></color>\n<size=70%>Muerte Permanente (Permadeath)</size>";
+        }
 
         GameObject btnObj = new GameObject("ContinueButton", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
         btnObj.transform.SetParent(endOfBattlePanel.transform, false);
         RectTransform btnRt = btnObj.GetComponent<RectTransform>();
         btnRt.anchorMin = new Vector2(0.5f, 0.12f);
         btnRt.anchorMax = new Vector2(0.5f, 0.12f);
-        btnRt.sizeDelta = new Vector2(260f, 50f);
+        btnRt.sizeDelta = new Vector2(280f, 50f);
         btnRt.anchoredPosition = new Vector2(0f, 20f);
 
         Image btnImg = btnObj.GetComponent<Image>();
@@ -483,10 +816,13 @@ public class TurnManager : MonoBehaviour
 
         TextMeshProUGUI btnTmp = btnTextObj.GetComponent<TextMeshProUGUI>();
         btnTmp.alignment = TextAlignmentOptions.Center;
-        btnTmp.fontSize = 20f;
+        btnTmp.fontSize = 19.5f;
         btnTmp.color = Color.white;
-        bool isBoss = enemyController != null && enemyController.enemyType == EnemyType.Boss;
-        btnTmp.text = victory ? (isBoss ? "Reclamar Victoria" : "Ir a Build / Siguiente Sala") : "Continuar";
+        btnTmp.text = victory
+            ? (isBoss
+                ? (floorNum < totalFloors ? $"Avanzar al Piso {floorNum + 1} >>" : "Reclamar Victoria")
+                : "Ir al Mapa / Recompensa")
+            : "Continuar";
 
         Button btn = btnObj.GetComponent<Button>();
         btn.onClick.AddListener(() =>

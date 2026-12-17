@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1fa4d352810c7e64faff8e43253ce501, type: 3}
+  m_Name: Relic_SmugglerChip
+  m_EditorClassIdentifier: Assembly-CSharp::RelicSO
+  id: relic_smuggler_chip
+  relicName: Ficha de Contrabandista
+  description: Al usar un dado consumible, gana +2 de Oro.
+  icon: {fileID: 0}
+  rarity: 0
+  trigger: 5
+  targetTurn: 1
+  effectType: 8
+  effectValue: 2
+  shopPrice: 50

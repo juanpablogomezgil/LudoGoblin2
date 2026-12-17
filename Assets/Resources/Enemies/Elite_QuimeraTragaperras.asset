@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4a28d9f36057447da42b7019e8cca89e, type: 3}
+  m_Name: Elite_QuimeraTragaperras
+  m_EditorClassIdentifier: Assembly-CSharp::EnemySO
+  enemyName: Quimera Tragaperras
+  enemyType: 2
+  maxHealth: 60
+  baseShield: 6
+  moves:
+  - actionName: Triple Siete Salvaje
+    actionType: 0
+    value: 15
+    poisonStacks: 0
+    statusEffects: []
+    weight: 40
+    animationTrigger: 2_Attack
+    description: "Embestida feroz de 15 de da\xF1o."
+  - actionName: "Aliento T\xF3xico"
+    actionType: 3
+    value: 7
+    poisonStacks: 4
+    statusEffects: []
+    weight: 35
+    animationTrigger: 2_Attack
+    description: "Inflige 7 de da\xF1o y aplica 4 de Veneno."
+  - actionName: Engranaje Dorado
+    actionType: 1
+    value: 12
+    poisonStacks: 0
+    statusEffects: []
+    weight: 25
+    animationTrigger: 2_Attack
+    description: Cierra sus placas doradas (+12 Escudo).
+  SPUM: {fileID: 2541052710780028208, guid: c5fb34dd0e6ce974a875a5e64c777516, type: 3}

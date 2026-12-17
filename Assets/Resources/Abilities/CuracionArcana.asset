@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
   abilityName: "Curaci\xF3n Arcana"
   description: Recupera HP igual al dado + 3.
-  icon: {fileID: 3565688429636676789, guid: ca450f75bb801224d8447f76896624fe, type: 3}
+  icon: {fileID: 916090261725292327, guid: 144ece062acbf1c41bd3624c1161be3b, type: 3}
   requirement: 1
   targetValue: 3
   maxDiceSlots: 1
@@ -25,3 +25,15 @@ MonoBehaviour:
   useDiceValueAsShield: 0
   shieldAmount: 0
   statusEffects: []
+  addCurrentShieldToDamage: 0
+  damagePerEnemyPoisonStack: 0
+  bonusDiceGrantedOnExecute: 0
+  lifestealFromDamage: 0
+  isUpgraded: 0
+  upgradedVersion: {fileID: 0}
+  upgradeTargetValueDelta: 1
+  upgradeDamageBonus: 3
+  upgradeHealBonus: 3
+  upgradeShieldBonus: 3
+  upgradeStatusStacksBonus: 1
+  baseAbilityName: 

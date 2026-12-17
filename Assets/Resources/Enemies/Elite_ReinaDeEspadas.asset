@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4a28d9f36057447da42b7019e8cca89e, type: 3}
+  m_Name: Elite_ReinaDeEspadas
+  m_EditorClassIdentifier: Assembly-CSharp::EnemySO
+  enemyName: Reina de Espadas
+  enemyType: 2
+  maxHealth: 50
+  baseShield: 0
+  moves:
+  - actionName: Danza de Estocadas
+    actionType: 3
+    value: 11
+    poisonStacks: 3
+    statusEffects: []
+    weight: 45
+    animationTrigger: 2_Attack
+    description: "Inflige 11 de da\xF1o y aplica 3 de Veneno."
+  - actionName: Mirada Imperial
+    actionType: 5
+    value: 0
+    poisonStacks: 0
+    statusEffects:
+    - effectType: 2
+      durationOrStacks: 2
+    - effectType: 3
+      durationOrStacks: 1
+    weight: 25
+    animationTrigger: 2_Attack
+    description: Aplica 2 de Debilidad y 1 de Vulnerabilidad.
+  - actionName: Parada Real
+    actionType: 1
+    value: 10
+    poisonStacks: 0
+    statusEffects: []
+    weight: 30
+    animationTrigger: 2_Attack
+    description: Guardia real impecable (+10 Escudo).
+  SPUM: {fileID: 2846702083585823565, guid: 25f215993ab35284fbcb771b5f844d1c, type: 3}

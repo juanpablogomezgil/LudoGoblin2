@@ -2,6 +2,7 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro; // Necesario para TextMeshPro
+using MoreMountains.Feedbacks;
 
 public class HealthBarUI : MonoBehaviour
 {
@@ -11,8 +12,17 @@ public class HealthBarUI : MonoBehaviour
     [SerializeField] private TextMeshProUGUI healthText;
     [SerializeField] private TextMeshProUGUI statusText;
     [SerializeField] private TextMeshProUGUI nameText;
+    [SerializeField] private StatusEffectHUD statusEffectHUD;
+
+    [Header("Feel Feedbacks")]
+    public MMF_Player barPulseFeedback;
 
     private EnemyController linkedEnemy;
+    private int lastObservedHealth = -1;
+    private int lastObservedShield = -1;
+
+    public HealthSystem LinkedHealthSystem => healthSystem;
+    public RectTransform HealthSliderRect => healthSlider != null ? healthSlider.GetComponent<RectTransform>() : GetComponent<RectTransform>();
 
     private void OnEnable()
     {
@@ -27,7 +37,27 @@ public class HealthBarUI : MonoBehaviour
     {
         EnsureEnemyNameTextExists();
         AlignHealthTextWithSlider();
+        EnsureStatusHUDExists();
+        if (barPulseFeedback == null && healthSlider != null)
+        {
+            barPulseFeedback = FeelFeedbackFactory.CreatePunchScalePlayer(gameObject, healthSlider.transform, 1.07f, 0.16f, "Feel_BarPulse");
+        }
         UpdateUI();
+    }
+
+    private void EnsureStatusHUDExists()
+    {
+        if (statusEffectHUD == null)
+        {
+            statusEffectHUD = GetComponent<StatusEffectHUD>();
+            if (statusEffectHUD == null)
+            {
+                statusEffectHUD = gameObject.AddComponent<StatusEffectHUD>();
+            }
+        }
+
+        RectTransform sliderRt = healthSlider != null ? healthSlider.GetComponent<RectTransform>() : null;
+        statusEffectHUD.ConfigureContainerUnder(sliderRt);
     }
 
     private void EnsureEnemyNameTextExists()
@@ -130,6 +160,14 @@ public class HealthBarUI : MonoBehaviour
             healthSlider.value = healthSystem.CurrentHealth;
         }
 
+        if ((lastObservedHealth >= 0 && lastObservedHealth != healthSystem.CurrentHealth) ||
+            (lastObservedShield >= 0 && lastObservedShield != healthSystem.CurrentShield))
+        {
+            barPulseFeedback?.PlayFeedbacks();
+        }
+        lastObservedHealth = healthSystem.CurrentHealth;
+        lastObservedShield = healthSystem.CurrentShield;
+
         string statusSummary = BuildStatusSummary();
 
         if (healthText != null)
@@ -140,7 +178,7 @@ public class HealthBarUI : MonoBehaviour
                 baseHp += $" <color=#66CCFF>[Esc:{healthSystem.CurrentShield}]</color>";
             }
 
-            if (statusText == null && !string.IsNullOrEmpty(statusSummary))
+            if (statusText == null && statusEffectHUD == null && !string.IsNullOrEmpty(statusSummary))
             {
                 healthText.text = $"{baseHp} {statusSummary}";
             }
@@ -153,6 +191,11 @@ public class HealthBarUI : MonoBehaviour
         if (statusText != null)
         {
             statusText.text = statusSummary;
+        }
+
+        if (statusEffectHUD != null)
+        {
+            statusEffectHUD.RefreshStatusEffects(healthSystem.ActiveEffects);
         }
     }
 
@@ -174,9 +217,12 @@ public class HealthBarUI : MonoBehaviour
         if (nameText != null)
         {
             bool isBoss = linkedEnemy.enemyType == EnemyType.Boss;
+            bool isElite = !isBoss && linkedEnemy.isEliteInstance;
             nameText.text = isBoss
                 ? $"<color=#FF6666><b>[JEFE] {linkedEnemy.enemyName}</b></color>"
-                : $"<color=#FFD700><b>{linkedEnemy.enemyName}</b></color>";
+                : (isElite
+                    ? $"<color=#FFB84D><b>[ÉLITE] {linkedEnemy.enemyName}</b></color>"
+                    : $"<color=#FFD700><b>{linkedEnemy.enemyName}</b></color>");
         }
     }
 

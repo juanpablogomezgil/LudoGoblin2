@@ -20,7 +20,7 @@ MonoBehaviour:
   - actionName: Porrazo de Ficha
     actionType: 0
     value: 8
-    poisonStacks: 0
+    poisonStacks: 10
     statusEffects: []
     weight: 55
     animationTrigger: 2_Attack
@@ -36,11 +36,11 @@ MonoBehaviour:
   - actionName: Golpe Debilitante
     actionType: 0
     value: 5
-    poisonStacks: 0
+    poisonStacks: 10
     statusEffects:
     - effectType: 2
       durationOrStacks: 1
     weight: 10
     animationTrigger: 2_Attack
     description: Ataca y aplica 1 turno de Debilidad.
-  SPUM: {fileID: 1803688132455973106, guid: 58c6a9c70ecc5fb47b3c54f8f5f39916, type: 3}
+  SPUM: {fileID: 4393806232061797635, guid: 1dd8363ba55abce46ba34c2758cdda0c, type: 3}

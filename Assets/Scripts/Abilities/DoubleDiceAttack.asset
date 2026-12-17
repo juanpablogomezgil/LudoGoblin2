@@ -14,12 +14,26 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
   abilityName: Golpe Doble
   description: Suma 7 o mas con hasta 2 dados para infligir la suma como dano
-  icon: {fileID: 3565688429636676789, guid: ca450f75bb801224d8447f76896624fe, type: 3}
+  icon: {fileID: -5271099278654713531, guid: e77c0c2a1213e4e4c85f885c441e407e, type: 3}
   requirement: 1
   targetValue: 7
   maxDiceSlots: 2
   useDiceValueAsDamage: 1
   baseDamageAmount: 0
+  useDiceValueAsHeal: 0
   healAmount: 0
+  useDiceValueAsShield: 0
   shieldAmount: 0
   statusEffects: []
+  addCurrentShieldToDamage: 0
+  damagePerEnemyPoisonStack: 0
+  bonusDiceGrantedOnExecute: 0
+  lifestealFromDamage: 0
+  isUpgraded: 0
+  upgradedVersion: {fileID: 0}
+  upgradeTargetValueDelta: 1
+  upgradeDamageBonus: 3
+  upgradeHealBonus: 3
+  upgradeShieldBonus: 3
+  upgradeStatusStacksBonus: 1
+  baseAbilityName: 

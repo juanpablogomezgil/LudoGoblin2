@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ConsumableDiceSO
   id: poison_basic
   diceName: "Dado Veneno B\xE1sico"
-  icon: {fileID: 0}
+  icon: {fileID: 5567384163498758510, guid: 79aea12f53243b145a8d1c110bd40f65, type: 3}
   isFixedValue: 1
   diceSides: 6
   fixedValue: 3

@@ -14,12 +14,26 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
   abilityName: Ataque Base
   description: Pues eso, el ataque mas normalillo que se puede hacer
-  icon: {fileID: 3565688429636676789, guid: ca450f75bb801224d8447f76896624fe, type: 3}
+  icon: {fileID: 21300000, guid: 515bdae629b45e04085e696386999a5d, type: 3}
   requirement: 1
   targetValue: 8
   maxDiceSlots: 3
   useDiceValueAsDamage: 0
-  baseDamageAmount: 3
+  baseDamageAmount: 9
+  useDiceValueAsHeal: 0
   healAmount: 0
+  useDiceValueAsShield: 0
   shieldAmount: 0
   statusEffects: []
+  addCurrentShieldToDamage: 0
+  damagePerEnemyPoisonStack: 0
+  bonusDiceGrantedOnExecute: 0
+  lifestealFromDamage: 0
+  isUpgraded: 0
+  upgradedVersion: {fileID: 0}
+  upgradeTargetValueDelta: 1
+  upgradeDamageBonus: 3
+  upgradeHealBonus: 3
+  upgradeShieldBonus: 3
+  upgradeStatusStacksBonus: 1
+  baseAbilityName: 

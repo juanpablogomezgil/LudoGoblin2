@@ -41,4 +41,4 @@ MonoBehaviour:
     weight: 25
     animationTrigger: 2_Attack
     description: Invoca una barrera de fichas de oro (+10 Escudo).
-  SPUM: {fileID: 1803688132455973106, guid: 58c6a9c70ecc5fb47b3c54f8f5f39916, type: 3}
+  SPUM: {fileID: 6240315232790319359, guid: 1084bce49f36f74418a5ed54b3f2c95e, type: 3}

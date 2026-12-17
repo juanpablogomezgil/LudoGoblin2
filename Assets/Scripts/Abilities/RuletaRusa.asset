@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5811aa6796b6ef4418c766fdf3822ea4, type: 3}
+  m_Name: RuletaRusa
+  m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
+  abilityName: Ruleta Rusa
+  description: "Convierte un 1 exacto en un disparo cr\xEDtico: inflige 14 de da\xF1o
+    y aplica 2 de Vulnerabilidad."
+  icon: {fileID: 2960402581040015946, guid: 55ac58355c96164419dc61d65486a20f, type: 3}
+  requirement: 0
+  targetValue: 1
+  maxDiceSlots: 1
+  useDiceValueAsDamage: 0
+  baseDamageAmount: 14
+  useDiceValueAsHeal: 0
+  healAmount: 0
+  useDiceValueAsShield: 0
+  shieldAmount: 0
+  statusEffects:
+  - effectType: 3
+    durationOrStacks: 2
+  addCurrentShieldToDamage: 0
+  damagePerEnemyPoisonStack: 0
+  bonusDiceGrantedOnExecute: 0
+  lifestealFromDamage: 0
+  isUpgraded: 0
+  upgradedVersion: {fileID: 0}
+  upgradeTargetValueDelta: 1
+  upgradeDamageBonus: 3
+  upgradeHealBonus: 3
+  upgradeShieldBonus: 3
+  upgradeStatusStacksBonus: 1
+  baseAbilityName: 

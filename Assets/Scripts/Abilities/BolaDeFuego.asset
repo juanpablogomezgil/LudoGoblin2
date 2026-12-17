@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
   abilityName: Bola de Fuego
   description: Inflige 6 + suma de dados y aplica 2 cargas de Vulnerabilidad.
-  icon: {fileID: 3565688429636676789, guid: ca450f75bb801224d8447f76896624fe, type: 3}
+  icon: {fileID: 21300000, guid: 907d42e174653a041af3121a2d0ecb6a, type: 3}
   requirement: 1
   targetValue: 9
   maxDiceSlots: 2
@@ -27,3 +27,15 @@ MonoBehaviour:
   statusEffects:
   - effectType: 3
     durationOrStacks: 2
+  addCurrentShieldToDamage: 0
+  damagePerEnemyPoisonStack: 0
+  bonusDiceGrantedOnExecute: 0
+  lifestealFromDamage: 0
+  isUpgraded: 0
+  upgradedVersion: {fileID: 0}
+  upgradeTargetValueDelta: 1
+  upgradeDamageBonus: 3
+  upgradeHealBonus: 3
+  upgradeShieldBonus: 3
+  upgradeStatusStacksBonus: 1
+  baseAbilityName: 

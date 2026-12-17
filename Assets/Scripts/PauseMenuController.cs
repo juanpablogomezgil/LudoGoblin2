@@ -9,6 +9,8 @@ public class PauseMenuController : MonoBehaviour
     private GameObject pausePanel;
     private bool isPaused = false;
 
+    public bool IsPaused => isPaused;
+
     private void Update()
     {
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)

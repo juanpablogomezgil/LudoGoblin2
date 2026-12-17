@@ -5,7 +5,8 @@ using UnityEngine;
 public enum EnemyType
 {
     Normal,
-    Boss
+    Boss,
+    Elite
 }
 
 public enum EnemyActionType
@@ -15,7 +16,9 @@ public enum EnemyActionType
     Poison,
     AttackAndPoison,
     Buff,
-    Debuff
+    Debuff,
+    ApplyStatus,
+    AttackAndStatus
 }
 
 [Serializable]

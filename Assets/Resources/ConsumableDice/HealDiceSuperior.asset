@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ConsumableDiceSO
   id: heal_superior
   diceName: "Dado Curaci\xF3n Superior"
-  icon: {fileID: 0}
+  icon: {fileID: 7384423068807701610, guid: 39de45fbcb04177489cd5ca1a1dfc6f1, type: 3}
   isFixedValue: 0
   diceSides: 12
   fixedValue: 0

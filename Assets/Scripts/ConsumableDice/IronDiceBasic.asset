@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ConsumableDiceSO
   id: iron_basic
   diceName: Dado de Hierro
-  icon: {fileID: 0}
+  icon: {fileID: 97423656344920595, guid: 0020a3f2b96a8d74bb27252b7fba929a, type: 3}
   isFixedValue: 0
   diceSides: 6
   fixedValue: 0

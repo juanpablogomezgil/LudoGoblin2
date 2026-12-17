@@ -43,4 +43,4 @@ MonoBehaviour:
     weight: 25
     animationTrigger: 2_Attack
     description: "Inflige 5 de da\xF1o y aplica 2 cargas de Veneno."
-  SPUM: {fileID: 1803688132455973106, guid: 58c6a9c70ecc5fb47b3c54f8f5f39916, type: 3}
+  SPUM: {fileID: 2989103465281056031, guid: 762cf23ea2c531f4fbe19f1af91eb854, type: 3}

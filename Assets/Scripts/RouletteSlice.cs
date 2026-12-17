@@ -41,30 +41,55 @@ public class RouletteSlice : MonoBehaviour
         }
 
         assignedAbility = ability;
-        if (ability != null)
+        if (ability != null && sliceIcon != null)
         {
-            // Asigna el icono temático pixel-art representativo de la habilidad/arma
-            Sprite weaponIcon = AbilityIconFactory.GetIconForAbility(ability);
-            ability.icon = weaponIcon;
+            // Usa directamente el Sprite que arrastraste al asset en Unity
+            Sprite chosenIcon = ability.icon != null ? ability.icon : cachedFallbackSprite;
 
-            if (sliceIcon != null)
-            {
-                sliceIcon.sprite = weaponIcon;
-                sliceIcon.type = Image.Type.Simple;
-                sliceIcon.preserveAspect = true;
-                sliceIcon.color = Color.white;
-                sliceIcon.enabled = true;
-            }
+            sliceIcon.sprite = chosenIcon;
+            sliceIcon.type = Image.Type.Simple;
+            sliceIcon.preserveAspect = true;
+            sliceIcon.color = Color.white;
+            sliceIcon.enabled = (chosenIcon != null);
         }
 
         EnsureLabelExists();
         if (sliceLabel != null && ability != null)
         {
-            string shortName = string.IsNullOrEmpty(ability.abilityName) ? ability.name : ability.abilityName;
-            if (shortName.Length > 8) shortName = shortName.Substring(0, 8);
-            sliceLabel.text = $"<b>{shortName}</b>";
+            string baseName = ability.GetBaseAbilityName();
+            if (baseName.Length > 8) baseName = baseName.Substring(0, 8);
+            string plusSuffix = ability.isUpgraded ? "<color=#55FF66>+</color>" : "";
+            sliceLabel.text = $"<b>{baseName}{plusSuffix}</b>";
             sliceLabel.transform.rotation = Quaternion.identity;
         }
+    }
+
+    public float GetIconWorldZ()
+    {
+        if (sliceIcon != null && sliceIcon.transform != transform)
+        {
+            return sliceIcon.transform.eulerAngles.z;
+        }
+        return transform.eulerAngles.z;
+    }
+
+    public void SetIconWorldZ(float worldZ)
+    {
+        Quaternion targetRot = Quaternion.Euler(0f, 0f, worldZ);
+        transform.rotation = targetRot;
+        if (sliceIcon != null && sliceIcon.transform != transform)
+        {
+            sliceIcon.transform.rotation = targetRot;
+        }
+        if (sliceLabel != null)
+        {
+            sliceLabel.transform.rotation = Quaternion.identity;
+        }
+    }
+
+    public void ResetToUprightRotation()
+    {
+        SetIconWorldZ(0f);
     }
 
     private void EnsureLabelExists()

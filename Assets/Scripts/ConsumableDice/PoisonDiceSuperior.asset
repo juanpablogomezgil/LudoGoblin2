@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ConsumableDiceSO
   id: poison_superior
   diceName: Dado Veneno Superior
-  icon: {fileID: 0}
+  icon: {fileID: 5096159275158922766, guid: 79aea12f53243b145a8d1c110bd40f65, type: 3}
   isFixedValue: 0
   diceSides: 12
   fixedValue: 0

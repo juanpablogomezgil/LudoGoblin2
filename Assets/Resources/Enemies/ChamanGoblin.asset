@@ -41,4 +41,4 @@ MonoBehaviour:
     weight: 20
     animationTrigger: 2_Attack
     description: "Barrera m\xEDstica (+6 Escudo)."
-  SPUM: {fileID: 1803688132455973106, guid: 58c6a9c70ecc5fb47b3c54f8f5f39916, type: 3}
+  SPUM: {fileID: 5340866261592435027, guid: fbae438043437a245aa806a4e2515b58, type: 3}

@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4a28d9f36057447da42b7019e8cca89e, type: 3}
   m_Name: GolemDeRuleta
   m_EditorClassIdentifier: Assembly-CSharp::EnemySO
-  enemyName: Gólem de Ruleta
+  enemyName: "G\xF3lem de Ruleta"
   enemyType: 1
   maxHealth: 80
   baseShield: 10
@@ -24,7 +24,7 @@ MonoBehaviour:
     statusEffects: []
     weight: 40
     animationTrigger: 2_Attack
-    description: Impacto colosal de 14 de daño.
+    description: "Impacto colosal de 14 de da\xF1o."
   - actionName: Blindaje de Casino
     actionType: 1
     value: 12
@@ -33,7 +33,7 @@ MonoBehaviour:
     weight: 35
     animationTrigger: 2_Attack
     description: Refuerza su coraza (+12 Escudo).
-  - actionName: Maldición del Crupier
+  - actionName: "Maldici\xF3n del Crupier"
     actionType: 0
     value: 9
     poisonStacks: 0
@@ -42,5 +42,5 @@ MonoBehaviour:
       durationOrStacks: 2
     weight: 25
     animationTrigger: 2_Attack
-    description: Inflige 9 de daño y aplica 2 turnos de Debilidad.
-  SPUM: {fileID: 1803688132455973106, guid: 58c6a9c70ecc5fb47b3c54f8f5f39916, type: 3}
+    description: "Inflige 9 de da\xF1o y aplica 2 turnos de Debilidad."
+  SPUM: {fileID: 5539928568262354987, guid: 2ec88754ac266fe43baa53ca8368c18e, type: 3}
