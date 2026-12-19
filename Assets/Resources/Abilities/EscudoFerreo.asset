@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
   abilityName: "Escudo F\xE9rreo"
   description: Otorga Escudo igual a la suma de dados + 3.
-  icon: {fileID: 21300000, guid: c5a52b278f238924d93a113b0fb5bb03, type: 3}
+  icon: {fileID: 412434694075372973, guid: 18cc96602b1c2f54994445cbaa1ad600, type: 3}
   requirement: 1
   targetValue: 4
   maxDiceSlots: 2

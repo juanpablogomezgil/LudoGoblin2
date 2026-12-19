@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
   abilityName: Bola de Fuego
   description: Inflige 6 + suma de dados y aplica 2 cargas de Vulnerabilidad.
-  icon: {fileID: 21300000, guid: 907d42e174653a041af3121a2d0ecb6a, type: 3}
+  icon: {fileID: -6607481912129624618, guid: 8306548b5b7faae40bc99cd395bc5fec, type: 3}
   requirement: 1
   targetValue: 9
   maxDiceSlots: 2

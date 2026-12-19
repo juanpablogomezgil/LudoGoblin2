@@ -15,7 +15,7 @@ MonoBehaviour:
   abilityName: "Catalizador T\xF3xico"
   description: "Aplica 2 de Veneno e inflige 3 de da\xF1o + 2 por cada carga de Veneno
     del enemigo (Req: Dado <= 5)."
-  icon: {fileID: 6344236997622909882, guid: 6952509e6e27b06409a303c0c0d2cbdb, type: 3}
+  icon: {fileID: 8718289751549204730, guid: f4cb975e6042073488fe29c905a37452, type: 3}
   requirement: 2
   targetValue: 5
   maxDiceSlots: 1

@@ -15,7 +15,7 @@ MonoBehaviour:
   abilityName: "Pacto Carmes\xED"
   description: "Con Suma IMPAR >= 5, inflige 5 + suma de dados y roba un 50% como
     curaci\xF3n."
-  icon: {fileID: -6303044629642929386, guid: d6e9e3887af1313498113ed178fe3ecf, type: 3}
+  icon: {fileID: -6995123011722499173, guid: 87f2abe097a30e74486beade077bab59, type: 3}
   requirement: 5
   targetValue: 5
   maxDiceSlots: 2

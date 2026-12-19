@@ -153,9 +153,21 @@ MonoBehaviour:
   enemyData: {fileID: 0}
   enemyName: Goblin
   enemyType: 0
+  isEliteInstance: 0
   baseAttackDamage: 10
   defendShieldAmount: 5
   poisonStacksToApply: 3
+  eliteBonusDamage: 0
+  customPatterns: []
+  nextPlannedAction:
+    actionName: Ataque
+    actionType: 0
+    value: 6
+    poisonStacks: 0
+    statusEffects: []
+    weight: 50
+    animationTrigger: 2_Attack
+    description: 
   attackWeight: 60
   defendWeight: 20
   poisonWeight: 20
@@ -176,6 +188,11 @@ MonoBehaviour:
   currentHealth: 0
   currentShield: 0
   unitAnimator: {fileID: 2094462912}
+  damageFeedback: {fileID: 0}
+  floatingDamageFeedback: {fileID: 0}
+  healFeedback: {fileID: 0}
+  shieldFeedback: {fileID: 0}
+  deathFeedback: {fileID: 0}
 --- !u!212 &45479610
 SpriteRenderer:
   serializedVersion: 2
@@ -287,6 +304,9 @@ MonoBehaviour:
   diceManager: {fileID: 2003660425}
   endTurnButton: {fileID: 605279454}
   turnBannerText: {fileID: 0}
+  turnBannerFeedback: {fileID: 0}
+  victoryFeedback: {fileID: 0}
+  defeatFeedback: {fileID: 0}
 --- !u!4 &137868353
 Transform:
   m_ObjectHideFlags: 0
@@ -1636,6 +1656,11 @@ MonoBehaviour:
   currentHealth: 0
   currentShield: 0
   unitAnimator: {fileID: 1097744192}
+  damageFeedback: {fileID: 0}
+  floatingDamageFeedback: {fileID: 0}
+  healFeedback: {fileID: 0}
+  shieldFeedback: {fileID: 0}
+  deathFeedback: {fileID: 0}
 --- !u!114 &805734684
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1648,6 +1673,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fc1bfe18fe25e8948aadf2fe10b7669b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HealthTester
+  enableDebugShortcuts: 0
 --- !u!1 &1034370599
 GameObject:
   m_ObjectHideFlags: 0
@@ -1705,6 +1731,7 @@ MonoBehaviour:
   statusText: {fileID: 0}
   nameText: {fileID: 0}
   statusEffectHUD: {fileID: 0}
+  barPulseFeedback: {fileID: 0}
 --- !u!114 &1034370602
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1717,10 +1744,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 61a9dac28cf85b649818e77b887f3890, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StatusEffectHUD
-  poisonIcon: {fileID: 0}
-  vulnerabilityIcon: {fileID: 0}
-  weaknessIcon: {fileID: 0}
-  stunIcon: {fileID: 0}
+  poisonIcon: {fileID: -4166999049816973743, guid: 2240c05fa79591c45a16f1145c0e4076, type: 3}
+  vulnerabilityIcon: {fileID: 6163849847786710515, guid: 5b445fd9806565f4da78e91f86b60d21, type: 3}
+  weaknessIcon: {fileID: -8630748034138883521, guid: 869a01dce63b52547a9881ed42c2728e, type: 3}
+  stunIcon: {fileID: 3156634924717718424, guid: 1de4d0ed694970944b846d05232dc50d, type: 3}
   statusContainer: {fileID: 0}
 --- !u!95 &1097744192 stripped
 Animator:
@@ -2082,6 +2109,7 @@ MonoBehaviour:
   statusText: {fileID: 0}
   nameText: {fileID: 0}
   statusEffectHUD: {fileID: 0}
+  barPulseFeedback: {fileID: 0}
 --- !u!114 &1274697051
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2094,10 +2122,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 61a9dac28cf85b649818e77b887f3890, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::StatusEffectHUD
-  poisonIcon: {fileID: 0}
-  vulnerabilityIcon: {fileID: 0}
-  weaknessIcon: {fileID: 0}
-  stunIcon: {fileID: 0}
+  poisonIcon: {fileID: -4166999049816973743, guid: 2240c05fa79591c45a16f1145c0e4076, type: 3}
+  vulnerabilityIcon: {fileID: 6163849847786710515, guid: 5b445fd9806565f4da78e91f86b60d21, type: 3}
+  weaknessIcon: {fileID: -8630748034138883521, guid: 869a01dce63b52547a9881ed42c2728e, type: 3}
+  stunIcon: {fileID: 3156634924717718424, guid: 1de4d0ed694970944b846d05232dc50d, type: 3}
   statusContainer: {fileID: 0}
 --- !u!1 &1315749136
 GameObject:
@@ -2548,6 +2576,9 @@ MonoBehaviour:
   targetEnemy: {fileID: 45479608}
   playerHealth: {fileID: 0}
   turnManager: {fileID: 0}
+  dropDiceFeedback: {fileID: 0}
+  executeFeedback: {fileID: 0}
+  rejectFeedback: {fileID: 0}
 --- !u!114 &1667119777
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3043,6 +3074,8 @@ MonoBehaviour:
   initialSpinSpeed: 700
   rouletteButton: {fileID: 429381185}
   turnManager: {fileID: 137868352}
+  spinStartFeedback: {fileID: 0}
+  spinStopFeedback: {fileID: 0}
 --- !u!4 &2026228837
 Transform:
   m_ObjectHideFlags: 0

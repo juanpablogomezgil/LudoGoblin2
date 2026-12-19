@@ -285,6 +285,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 47097ddd0efa94840803d7fbe775844b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MainMenuController
+  alwaysShowSplash: 1
 --- !u!4 &1305954059
 Transform:
   m_ObjectHideFlags: 0

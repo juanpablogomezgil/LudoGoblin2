@@ -15,7 +15,7 @@ MonoBehaviour:
   abilityName: Tormenta de Fichas
   description: 'Acumula Suma >= 11 con hasta 3 dados: inflige 8 + suma de dados y
     aplica Veneno y Vulnerabilidad.'
-  icon: {fileID: 4113829005332862926, guid: 225ed00a532326d43ae15428bb5e9ab8, type: 3}
+  icon: {fileID: 6070632272332239154, guid: d1209def12ba45c408fd8c725c45092b, type: 3}
   requirement: 1
   targetValue: 11
   maxDiceSlots: 3

@@ -15,7 +15,7 @@ MonoBehaviour:
   abilityName: Truco de Crupier
   description: "Aprovecha un dado bajo (<= 3): inflige 4 de da\xF1o y genera +2 dados
     (d6) nuevos en el Dadopool."
-  icon: {fileID: -8868653072870737037, guid: 1685c567c5f46cc438a1cbc66b2d67c0, type: 3}
+  icon: {fileID: -8912919328250803832, guid: 113b73f9e0eebeb42861e7e8f1adb036, type: 3}
   requirement: 2
   targetValue: 3
   maxDiceSlots: 1

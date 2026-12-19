@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
   abilityName: Golpe Doble
   description: Suma 7 o mas con hasta 2 dados para infligir la suma como dano
-  icon: {fileID: -5271099278654713531, guid: e77c0c2a1213e4e4c85f885c441e407e, type: 3}
+  icon: {fileID: 2267521691344690859, guid: a12774535dfa9754695a1c833904886d, type: 3}
   requirement: 1
   targetValue: 7
   maxDiceSlots: 2

@@ -15,7 +15,7 @@ MonoBehaviour:
   abilityName: Barrera de Espejos
   description: Con Suma PAR >= 4, otorga 4 + suma de dados como Escudo y aplica 2
     de Debilidad.
-  icon: {fileID: 3973187760570444981, guid: 4af277c657b549c4d847d3380ea0cb57, type: 3}
+  icon: {fileID: -6717884257390833292, guid: bcf72fad8fc327d40bf1d5db7260dd82, type: 3}
   requirement: 4
   targetValue: 4
   maxDiceSlots: 2

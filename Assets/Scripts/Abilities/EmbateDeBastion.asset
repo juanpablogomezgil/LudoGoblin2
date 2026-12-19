@@ -15,7 +15,7 @@ MonoBehaviour:
   abilityName: "Embate de Basti\xF3n"
   description: "Otorga +3 de Escudo e inflige 4 de da\xF1o m\xE1s todo tu Escudo
     actual (Req: Dado >= 4)."
-  icon: {fileID: -8235310649244769718, guid: 53a891bdcee8bdb40bad4c7946f7eae4, type: 3}
+  icon: {fileID: -7279525710136958521, guid: 5ca98a0ded2d9fd4c9896a35becace1d, type: 3}
   requirement: 1
   targetValue: 4
   maxDiceSlots: 1

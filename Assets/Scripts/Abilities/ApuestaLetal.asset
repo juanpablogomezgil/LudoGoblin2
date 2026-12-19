@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
   abilityName: Apuesta Letal
   description: "Si la suma es exactamente 7, inflige 16 de da\xF1o y Debilidad."
-  icon: {fileID: -796155573255488767, guid: 84fa9814f1829ea4aa0164c5876824fb, type: 3}
+  icon: {fileID: 6428341328346687843, guid: 8b7220e0abe12eb4db0af1117403561c, type: 3}
   requirement: 3
   targetValue: 7
   maxDiceSlots: 2

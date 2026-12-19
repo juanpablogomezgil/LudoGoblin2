@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
   abilityName: "Curaci\xF3n Arcana"
   description: Recupera HP igual al dado + 3.
-  icon: {fileID: 916090261725292327, guid: 144ece062acbf1c41bd3624c1161be3b, type: 3}
+  icon: {fileID: -1049461823314036041, guid: f6f75ff95639378468f48532bb9335b4, type: 3}
   requirement: 1
   targetValue: 3
   maxDiceSlots: 1

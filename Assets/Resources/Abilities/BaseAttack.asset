@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AbilitySO
   abilityName: Ataque Base
   description: Pues eso, el ataque mas normalillo que se puede hacer
-  icon: {fileID: 21300000, guid: 515bdae629b45e04085e696386999a5d, type: 3}
+  icon: {fileID: 4176362632249098406, guid: a6b236bc675801744b133f862bcc0af3, type: 3}
   requirement: 1
   targetValue: 8
   maxDiceSlots: 3
